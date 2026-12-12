@@ -13,7 +13,7 @@ Yukarıdaki görüntü önizlemedir, kâğıdın taraması değildir. Gri kesik 
 - Hizalama, kalın, altı çizili, Font A/B, çift genişlik ve çift yükseklik
 - Ürün ve fiyat sütunları
 - Ayraç, boş satır ve kesim
-- PNG ve JPEG görseller; tek renk raster (`GS v 0`), Floyd–Steinberg titreme veya eşik
+- PNG ve JPEG görseller; Sunlux'ta `ESC *` 24 noktalık şeritler (ayarlanırsa `GS v 0` veya `GS ( L`), Floyd–Steinberg titreme veya eşik
 - QR, Code 128, Code 39, EAN-13 ve EAN-8; yazıcının kendi QR komutu güvenilmez olduğu için görüntü olarak
 - İstenirse yazıcının kendi ESC/POS QR komutu
 
@@ -101,7 +101,21 @@ escpos-kit barcode ORNEK001 --type code128
 escpos-kit print-text examples/receipt.yaml --preview /tmp/receipt.png
 ```
 
-`--config`, `--connection`, `--host`, `--port`, `--printer-name`, `--paper`, `--codepage` ve `--codepage-number` o çalıştırma için dosyayı ezer. `--no-cut` kâğıdı kesmez.
+`--config`, `--connection`, `--host`, `--port`, `--printer-name`, `--paper`, `--codepage`, `--codepage-number`, `--image-mode` ve `--column-spacing` o çalıştırma için dosyayı ezer. `--no-cut` kâğıdı kesmez.
+
+## Görseller
+
+Logo, QR ve barkod aynı 1 bitlik görüntüdür. Üç komut taşıyabilir:
+
+| `image_mode` | Komut | Ne zaman |
+| --- | --- | --- |
+| `column` | `ESC *` kip 33, 24 noktalık şeritler | Sunlux varsayılanı. Her şerit `1B 2A 21`, ardından satır atlama. |
+| `raster` | `GS v 0`, en çok 255 satırlık şeritler | Epson ve bu komutu gerçekten işleyen Sunlux yazılımı. |
+| `graphics` | `GS ( L` kaydet, sonra bas | Epson tipi. Sunlux kılavuzunda bu komut yok. |
+
+İlk donanım denemesindeki Sunlux POS-80, `GS v 0` komutunu işlemedi. Bitmap baytları CP857 karakteri olarak basıldı (`n`, `a`, `L`, dolu kutular). Baytlar bozulmamıştı: aynı bağlantıda, `ESC` komutlarının içinde aynı `0x00` baytlarıyla giden metin fişi doğru basıldı. `ESC *`, o yazıcının kılavuzundaki diğer resim komutudur; varsayılan odur. Şeritler 24 noktadır, böylece tek bir resim küçük alma tamponunu doldurmaz.
+
+`column_spacing`, şeritler arasındaki `ESC 3` değeridir. Bu değer nokta cinsindenyse 24 şeritleri bitiştirir. Şeritler üst üste biniyorsa besleme kısadır: 30, sonra 43 deneyin (kılavuzdaki 1/360 inç biriminde 24 nokta, 43'tür). Şeritler arasında beyaz çizgi varsa besleme uzundur: 16 deneyin.
 
 ## Şablon
 
@@ -177,6 +191,8 @@ Metin Python'un `cp857` kod çözücüsüyle yazılır. `ESC @` hemen ardından 
 | --- | --- |
 | ç ğ ı İ ö ş ü | `87 A7 8D 98 94 9F 81` |
 | Ç Ğ Ö Ş Ü | `80 A6 99 9E 9A` |
+
+`Çiğ`, `80 69 A7` baytlarıdır: Ç, i, ğ. ASCII `Cig` değildir. Denenen Sunlux'ta Ç'nin çengeli kâğıttadır; `A7` glifi ise üzerinde breve olmayan bir g'dir. Bu, yazı tipinin ğ çizimidir. Program harfi `g` (`67`) yapmamıştır.
 
 Türk lirası işareti CP857, CP1254 ve ISO-8859-9 içinde yoktur; `₺` yerine `TL` gider. Kod sayfasının tutmadığı başka bir karakter, tek bayt gönderilmeden işi durdurur.
 

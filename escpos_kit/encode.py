@@ -8,7 +8,7 @@ from PIL import Image
 from escpos_kit.codes import barcode_image, native_qr_bytes, qr_image
 from escpos_kit.config import Config
 from escpos_kit.layout import encode_text, pair_rows, rule_row, sanitize, wrap_lines
-from escpos_kit.raster import gs_v0, prepare_raster
+from escpos_kit.raster import encode_bitmap, prepare_raster
 from escpos_kit.template import Barcode, Columns, Cut, Feed, Picture, Qr, Rule, Style, Text
 
 # GS V 66 3: feed a few motion units, then partial-cut. This is the cut that
@@ -146,8 +146,9 @@ def _raster_block(image, picture, config):
         target_width=picture.width,
         resample=picture.resample,
     )
-    # Alignment is already padded into the bitmap.
-    return style_bytes(Style()) + gs_v0(raster) + b"\n"
+    # Alignment is already padded into the bitmap. The style reset clears
+    # double-height before the picture, so a line feed is not stretched.
+    return style_bytes(Style()) + encode_bitmap(raster, config.image_mode, config.column_spacing) + b"\n"
 
 
 def _qr_block(block, config):

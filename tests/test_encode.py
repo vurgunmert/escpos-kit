@@ -3,6 +3,8 @@ from pathlib import Path
 
 from PIL import Image
 
+from dataclasses import replace
+
 from escpos_kit.config import Config
 from escpos_kit.encode import PARTIAL_CUT, encode_document
 from escpos_kit.template import Document, load_template, parse_template
@@ -70,7 +72,11 @@ class EncodeTest(unittest.TestCase):
 
     def test_example_receipt_and_full_width_raster(self):
         payload = encode_document(load_template(ROOT / "examples" / "receipt.yaml"), Config())
-        self.assertIn("Çiğ köfte".encode("cp857"), payload)
+        cig = "Çiğ köfte".encode("cp857")
+        self.assertIn(cig, payload)
+        self.assertEqual(cig[:3], bytes([0x80, 0x69, 0xA7]))
+        self.assertNotIn(b"Cig", payload)
+        self.assertNotIn(b"g kofte", payload)
         self.assertIn("İstanbul".encode("cp857"), payload)
         self.assertNotIn(b"\x1dv0", payload)
         self.assertTrue(payload.endswith(PARTIAL_CUT))
@@ -78,8 +84,15 @@ class EncodeTest(unittest.TestCase):
         image_doc = Document(cut="none", trailing_feed=0)
         image_doc.image(black, width="full", dither="threshold")
         image_payload = encode_document(image_doc, Config())
+        # ESC * 33, width 576 = 0x0240, then one 24-dot band. Rows 0 and 1
+        # are black, so the top byte of every column is 0xC0.
+        self.assertIn(bytes([0x1B, 0x33, 24, 0x1B, 0x2A, 0x21, 0x40, 0x02]), image_payload)
+        self.assertIn(bytes([0xC0, 0x00, 0x00]) * 576, image_payload)
+        self.assertNotIn(b"\x1dv0", image_payload)
+        self.assertTrue(image_payload.endswith(b"\x1b\x32\n"))
+        raster_payload = encode_document(image_doc, replace(Config(), image_mode="raster"))
         header = bytes([0x1D, 0x76, 0x30, 0x00, 72, 0, 2, 0])
-        self.assertIn(header + (b"\xff" * 72), image_payload)
+        self.assertIn(header + (b"\xff" * 72), raster_payload)
 
     def test_rejects_empty_document(self):
         with self.assertRaises(ValueError):

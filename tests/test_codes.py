@@ -19,6 +19,8 @@ def _has_gap_between_bars_and_text(image):
             gaps += 1
         previous = flag
     return gaps >= 1
+from dataclasses import replace
+
 from escpos_kit.config import Config
 from escpos_kit.encode import encode_document
 from escpos_kit.template import Document
@@ -52,12 +54,15 @@ class CodesTest(unittest.TestCase):
             self.assertEqual(pixels[x + step, y], 0)
             self.assertEqual(pixels[x, y + (1 if y < width // 2 else -1)], 0)
 
-    def test_image_qr_is_raster_and_native_qr_is_a_command(self):
+    def test_image_qr_uses_the_picture_command(self):
         image_doc = Document(cut="none", trailing_feed=0)
         image_doc.qr("https://example.com/menu", width=200)
         image_payload = encode_document(image_doc, Config())
-        self.assertIn(b"\x1dv0", image_payload)
+        self.assertIn(b"\x1b*\x21", image_payload)
+        self.assertNotIn(b"\x1dv0", image_payload)
         self.assertGreater(len(image_payload), 500)
+        raster = encode_document(image_doc, replace(Config(), image_mode="raster"))
+        self.assertIn(b"\x1dv0", raster)
 
         native = encode_document(
             Document(cut="none", trailing_feed=0).qr("https://example.com/menu", native=True, module=6),

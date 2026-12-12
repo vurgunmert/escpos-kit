@@ -23,6 +23,7 @@ PROFILES = {
         "paper": "80mm",
         "codepage": "cp857",
         "codepage_number": 79,
+        "image_mode": "column",
         "usb_host": "Printer",
         "usb_path": "/POS-80",
     },
@@ -30,6 +31,7 @@ PROFILES = {
         "paper": "58mm",
         "codepage": "cp857",
         "codepage_number": 79,
+        "image_mode": "column",
         "usb_host": "Printer",
         "usb_path": "/POS-80",
     },
@@ -38,12 +40,14 @@ PROFILES = {
         "columns": 48,
         "codepage": "cp857",
         "codepage_number": 13,
+        "image_mode": "raster",
     },
 }
 
 CONNECTIONS = ("usb", "cups", "windows", "network", "file")
 CUTS = ("partial", "full", "none")
 DITHERS = ("floyd", "threshold")
+IMAGE_MODES = ("column", "raster", "graphics")
 
 _KEYS = {
     "profile",
@@ -62,6 +66,8 @@ _KEYS = {
     "codepage_number",
     "dither",
     "threshold",
+    "image_mode",
+    "column_spacing",
     "feed",
     "cut",
 }
@@ -93,6 +99,9 @@ class Config:
     codepage_number: int = 79
     dither: str = "floyd"
     threshold: int = 128
+    # column: ESC * 24-dot bands. This Sunlux printed GS v 0 as text.
+    image_mode: str = "column"
+    column_spacing: int = 24
     feed: int = 4
     cut: str = "partial"
 
@@ -161,6 +170,11 @@ class Config:
         threshold = _as_int(self.threshold, "threshold")
         if not 0 <= threshold <= 255:
             raise ValueError("threshold must be from 0 to 255.")
+        if self.image_mode not in IMAGE_MODES:
+            raise ValueError("image_mode must be 'column', 'raster', or 'graphics'.")
+        spacing = _as_int(self.column_spacing, "column_spacing")
+        if not 1 <= spacing <= 255:
+            raise ValueError("column_spacing must be from 1 to 255.")
         feed = _as_int(self.feed, "feed")
         if not 0 <= feed <= 20:
             raise ValueError("feed must be from 0 to 20.")

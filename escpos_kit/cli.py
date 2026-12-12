@@ -94,6 +94,8 @@ def _common(parser):
     parser.add_argument("--output", help="File path for connection: file")
     parser.add_argument("--preview", type=Path, help="Write a PNG instead of printing")
     parser.add_argument("--scale", type=int, default=2, help="Preview pixels per dot (default 2)")
+    parser.add_argument("--image-mode", choices=("column", "raster", "graphics"))
+    parser.add_argument("--column-spacing", type=int, help="ESC 3 value between ESC * bands (default 24)")
     parser.add_argument("--no-cut", action="store_true")
 
 
@@ -117,6 +119,10 @@ def _config(args, warn):
         overrides["printer_name"] = args.printer_name
     if getattr(args, "codepage_number", None) is not None:
         overrides["codepage_number"] = args.codepage_number
+    if getattr(args, "image_mode", None):
+        overrides["image_mode"] = args.image_mode
+    if getattr(args, "column_spacing", None) is not None:
+        overrides["column_spacing"] = args.column_spacing
     if not overrides:
         return config
     return Config.from_profile(config.profile, **{**_public(config), **overrides})
@@ -139,6 +145,8 @@ def _public(config):
         "codepage_number": config.codepage_number,
         "dither": config.dither,
         "threshold": config.threshold,
+        "image_mode": config.image_mode,
+        "column_spacing": config.column_spacing,
         "feed": config.feed,
         "cut": config.cut,
     }

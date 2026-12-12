@@ -13,7 +13,7 @@ The picture above is a preview, not a scan of paper. The gray dashed line is whe
 - Text with alignment, bold, underline, Font A/B, and double width or height
 - Item and price columns
 - Separators, blank lines, and a cut
-- PNG and JPEG pictures, as monochrome raster (`GS v 0`), with Floyd–Steinberg dithering or a threshold
+- PNG and JPEG pictures, as `ESC *` 24-dot bands on Sunlux (or `GS v 0` / `GS ( L` when configured), with Floyd–Steinberg dithering or a threshold
 - QR codes and Code 128, Code 39, EAN-13, and EAN-8, drawn as images so a flaky native QR command is not required
 - Native ESC/POS QR as an option
 
@@ -101,7 +101,21 @@ escpos-kit barcode ORNEK001 --type code128
 escpos-kit print-text examples/receipt.yaml --preview /tmp/receipt.png
 ```
 
-`--config`, `--connection`, `--host`, `--port`, `--printer-name`, `--paper`, `--codepage`, and `--codepage-number` override the file for one run. `--no-cut` leaves the paper uncut.
+`--config`, `--connection`, `--host`, `--port`, `--printer-name`, `--paper`, `--codepage`, `--codepage-number`, `--image-mode`, and `--column-spacing` override the file for one run. `--no-cut` leaves the paper uncut.
+
+## Pictures
+
+Logos, QR codes, and barcodes are the same 1-bit image. Three commands can carry it:
+
+| `image_mode` | Command | When |
+| --- | --- | --- |
+| `column` | `ESC *` mode 33, in bands of 24 dots | Sunlux default. Each band is `1B 2A 21`, then a line feed. |
+| `raster` | `GS v 0`, in bands of at most 255 rows | Epson, and Sunlux firmware that actually executes it. |
+| `graphics` | `GS ( L` store, then print | Epson-style. The Sunlux manual does not list this command. |
+
+On the Sunlux POS-80 used for the first hardware test, `GS v 0` was not executed. The bitmap bytes printed as CP857 characters (runs of `n`, `a`, `L`, blocks). The bytes were intact: a text receipt on the same connection, with the same `0x00` bytes inside `ESC` commands, printed correctly. `ESC *` is the other picture command in that printer's manual, so it is the default. Bands are 24 dots so one picture cannot overflow a small receive buffer.
+
+`column_spacing` is the `ESC 3` value between bands. 24 abuts them when that value is in dots. Overlapping slices mean the feed is too short: try 30, then 43 (43 is 24 dots if `ESC 3` uses the manual's 1/360 inch unit). A white line between slices means the feed is too long: try 16.
 
 ## Template
 
@@ -177,6 +191,8 @@ Text is encoded with Python's `cp857` codec and the printer is switched with `ES
 | --- | --- |
 | ç ğ ı İ ö ş ü | `87 A7 8D 98 94 9F 81` |
 | Ç Ğ Ö Ş Ü | `80 A6 99 9E 9A` |
+
+`Çiğ` is `80 69 A7`, which is Ç, i, ğ. It is not the ASCII word `Cig`. On the tested Sunlux the cedilla on Ç is present, and the glyph for `A7` is a g with no breve above it: that is this font's drawing of ğ, not a character the program folded to `g` (`67`).
 
 The Turkish lira sign is not in CP857, CP1254, or ISO-8859-9, so `₺` is sent as `TL`. Any other character the code page cannot hold aborts the job before a single byte is sent.
 

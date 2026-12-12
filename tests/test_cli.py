@@ -16,6 +16,8 @@ class CliTest(unittest.TestCase):
         config = load_config(ROOT / "examples" / "escpos-kit.example.yaml")
         self.assertEqual(config.connection, "usb")
         self.assertEqual(config.codepage_number, 79)
+        self.assertEqual(config.image_mode, "column")
+        self.assertEqual(config.column_spacing, 24)
         self.assertEqual(config.codepage, "cp857")
         self.assertEqual(config.host, "192.0.2.10")
         self.assertIsNone(config.printer_name)

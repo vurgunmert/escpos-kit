@@ -48,6 +48,16 @@ codepage_number: 79
 dither: floyd
 threshold: 128
 
+# How pictures, QR codes, and barcodes are sent.
+# column: ESC * 24-dot bands. This is the Sunlux default. GS v 0 was
+#         ignored on the tested POS-80 and the bitmap printed as text.
+# raster: GS v 0, in bands of at most 255 rows.
+# graphics: GS ( L. Not in the Sunlux manual; useful on Epson.
+image_mode: column
+# Dots to feed between ESC * bands. 24 abuts them on this Sunlux.
+# Overlapping slices: raise it (try 30, then 43). White gaps: lower it (try 16).
+column_spacing: 24
+
 # Blank lines, then a cut, after every job. The partial cut is GS V 66 3.
 feed: 4
 cut: partial
