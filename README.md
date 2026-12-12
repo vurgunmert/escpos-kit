@@ -10,7 +10,7 @@ The picture above is a preview, not a scan of paper. The gray dashed line is whe
 
 ## What it prints
 
-- Text with alignment, bold, underline, Font A/B, and double width or height
+- Text with alignment, bold, underline, white-on-black, Font A/B, and double width or height
 - Item and price columns
 - Separators, blank lines, and a cut
 - PNG and JPEG pictures, as `ESC *` 24-dot bands on Sunlux (or `GS v 0` / `GS ( L` when configured), with Floyd–Steinberg dithering or a threshold
@@ -44,11 +44,18 @@ Preview uses a monospace font that includes Turkish letters. Debian and Ubuntu: 
 ```sh
 escpos-kit preview examples/receipt.yaml -o receipt.png
 escpos-kit preview examples/logo-qr.yaml -o logo-qr.png
+escpos-kit preview examples/full-showcase.yaml -o full-showcase.png
 ```
 
 `--scale 2` (the default) draws two pixels per printer dot so the PNG is easy to read. `--scale 1` is one pixel per dot.
 
 ![Logo, QR, and barcode](examples/previews/logo-qr.png)
+
+`examples/full-showcase.yaml` is one Örnek Kafe ticket that uses every layout feature: logo, both fonts, bold, underline, white-on-black, double width, double height, and the two together, three column styles of separator, wrapping item rows, a QR code, and a barcode. ![Full showcase](examples/previews/full-showcase.png)
+
+```sh
+escpos-kit print-text examples/full-showcase.yaml
+```
 
 ## Configure the printer
 
@@ -94,6 +101,7 @@ A job is sent once. If it times out, look at the paper before printing again. A 
 
 ```sh
 escpos-kit print-text examples/receipt.yaml
+escpos-kit print-text examples/full-showcase.yaml
 escpos-kit print-image examples/logo.png --dither threshold
 escpos-kit qr "https://example.com/menu"
 escpos-kit qr "https://example.com/menu" --native
@@ -129,6 +137,7 @@ lines:
     underline: true
     size: large        # normal, large, wide, tall
     font: a            # a or b
+    invert: true       # white on black (GS B)
   - left: "Çay"
     right: "15 TL"
     bold: true
@@ -146,7 +155,9 @@ lines:
     type: code128      # code128, code39, ean13, ean8
 ```
 
-`size: large` is double width and double height. Item rows are padded so the price sits on the right; they are not centered. EAN-13 accepts 12 digits (the check digit is added) or 13 digits (the check digit is verified).
+`size: large` is double width and double height. `width` and `height` are each 1 to 8 when a named size is not enough. Item rows are padded so the price sits on the right; they are not centered. EAN-13 accepts 12 digits (the check digit is added) or 13 digits (the check digit is verified).
+
+`invert: true` sends `GS B`. The printer ignores underline while that is on, and the preview does the same. A line taller than normal (`size: tall`, `size: large`, or `height` above 1) is preceded by `ESC J` and printed under `ESC 3`, because `GS !` does not increase the line pitch and the extra dots grow upward into the previous line. `ESC 2` restores the pitch afterwards. Turkish letters are one byte in CP857, so a double-width line simply fits half as many characters.
 
 The same document as JSON:
 
@@ -192,7 +203,7 @@ Text is encoded with Python's `cp857` codec and the printer is switched with `ES
 | ç ğ ı İ ö ş ü | `87 A7 8D 98 94 9F 81` |
 | Ç Ğ Ö Ş Ü | `80 A6 99 9E 9A` |
 
-`Çiğ` is `80 69 A7`, which is Ç, i, ğ. It is not the ASCII word `Cig`. On the tested Sunlux the cedilla on Ç is present, and the glyph for `A7` is a g with no breve above it: that is this font's drawing of ğ, not a character the program folded to `g` (`67`).
+`Çiğ` is `80 69 A7`, which is Ç, i, ğ. It is not the ASCII word `Cig`. On the tested Sunlux the cedilla on Ç is present. The glyph for `A7` is a g with no breve, and `Ş` (`9E`) in `Şekerli` is an S with no cedilla. A wrong code page would not draw those bytes as a g and an S (`ğ` is º and `Ş` is ₧ in CP437). The missing marks are this printer's PC857 font. Prices on that receipt end on the same edge as the `--- Ödeme ---` rule, so the column padding is doing what the template asks.
 
 The Turkish lira sign is not in CP857, CP1254, or ISO-8859-9, so `₺` is sent as `TL`. Any other character the code page cannot hold aborts the job before a single byte is sent.
 

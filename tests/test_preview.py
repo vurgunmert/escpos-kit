@@ -43,6 +43,19 @@ class PreviewTest(unittest.TestCase):
         self.assertLess(_left_ink(left), _left_ink(center))
         self.assertGreater(_left_ink(center), 200)
         self.assertGreater(_dark(underlined), _dark(left))
+        inverted = render_preview(
+            Document(cut="none", trailing_feed=0).text("MMMM", invert=True, underline=True),
+            config,
+            scale=2,
+        )
+        self.assertGreater(_dark(inverted), _dark(underlined))
+        # White-on-black turns the underline off, so a second underline adds no ink.
+        inverted_plain = render_preview(
+            Document(cut="none", trailing_feed=0).text("MMMM", invert=True),
+            config,
+            scale=2,
+        )
+        self.assertEqual(_dark(inverted), _dark(inverted_plain))
 
     def test_image_is_visible_and_58mm_is_narrower(self):
         black = Image.new("L", (64, 32), 0)
@@ -74,6 +87,11 @@ class PreviewTest(unittest.TestCase):
             self.assertEqual(saved.size, receipt.size)
         with Image.open(ROOT / "examples" / "previews" / "logo-qr.png") as saved:
             self.assertEqual(saved.size, logo.size)
+        showcase = render_preview(load_template(ROOT / "examples" / "full-showcase.yaml"), Config(), scale=2)
+        self.assertEqual(showcase.width, 1152)
+        self.assertGreater(_dark(showcase), 500)
+        with Image.open(ROOT / "examples" / "previews" / "full-showcase.png") as saved:
+            self.assertEqual(saved.size, showcase.size)
 
 
 if __name__ == "__main__":

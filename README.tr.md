@@ -10,7 +10,7 @@ Yukarıdaki görüntü önizlemedir, kâğıdın taraması değildir. Gri kesik 
 
 ## Ne basar
 
-- Hizalama, kalın, altı çizili, Font A/B, çift genişlik ve çift yükseklik
+- Hizalama, kalın, altı çizili, siyah üstüne beyaz, Font A/B, çift genişlik ve çift yükseklik
 - Ürün ve fiyat sütunları
 - Ayraç, boş satır ve kesim
 - PNG ve JPEG görseller; Sunlux'ta `ESC *` 24 noktalık şeritler (ayarlanırsa `GS v 0` veya `GS ( L`), Floyd–Steinberg titreme veya eşik
@@ -44,11 +44,18 @@ pip install -e ".[windows]"
 ```sh
 escpos-kit preview examples/receipt.yaml -o receipt.png
 escpos-kit preview examples/logo-qr.yaml -o logo-qr.png
+escpos-kit preview examples/full-showcase.yaml -o full-showcase.png
 ```
 
 `--scale 2` (varsayılan) her yazıcı noktası için iki piksel çizer. `--scale 1` bire bir noktadır.
 
 ![Logo, QR ve barkod](examples/previews/logo-qr.png)
+
+`examples/full-showcase.yaml`, her yerleşim özelliğini kullanan tek bir Örnek Kafe fişidir: logo, her iki yazı tipi, kalın, altı çizili, siyah üstüne beyaz, çift genişlik, çift yükseklik ve ikisi birden, üç ayraç biçimi, satır kıran ürün adları, QR ve barkod. ![Tüm özellikler](examples/previews/full-showcase.png)
+
+```sh
+escpos-kit print-text examples/full-showcase.yaml
+```
 
 ## Yazıcı ayarı
 
@@ -94,6 +101,7 @@ Her iş bir kez gönderilir. Zaman aşımında yeniden basmadan önce kâğıda 
 
 ```sh
 escpos-kit print-text examples/receipt.yaml
+escpos-kit print-text examples/full-showcase.yaml
 escpos-kit print-image examples/logo.png --dither threshold
 escpos-kit qr "https://example.com/menu"
 escpos-kit qr "https://example.com/menu" --native
@@ -129,6 +137,7 @@ lines:
     underline: true
     size: large        # normal, large, wide, tall
     font: a            # a veya b
+    invert: true       # siyah üstüne beyaz (GS B)
   - left: "Çay"
     right: "15 TL"
     bold: true
@@ -146,7 +155,9 @@ lines:
     type: code128      # code128, code39, ean13, ean8
 ```
 
-`size: large` çift genişlik ve çift yüksekliktir. Ürün satırları doldurulur; fiyat sağa yaslanır, satır ortalanmaz. EAN-13, 12 hane (kontrol hanesi eklenir) veya 13 hane (kontrol hanesi doğrulanır) kabul eder.
+`size: large` çift genişlik ve çift yüksekliktir. Adlandırılmış boy yetmezse `width` ve `height` ayrı ayrı 1 ile 8 arasındadır. Ürün satırları doldurulur; fiyat sağa yaslanır, satır ortalanmaz. EAN-13, 12 hane (kontrol hanesi eklenir) veya 13 hane (kontrol hanesi doğrulanır) kabul eder.
+
+`invert: true`, `GS B` gönderir. Bu açıkken yazıcı alt çizgiyi basmaz; önizleme de basmaz. Normalden yüksek bir satırın (`size: tall`, `size: large` veya 1'den büyük `height`) önüne `ESC J` konur ve satır `ESC 3` ile basılır. `GS !` satır aralığını büyütmez; fazla noktalar bir üst satıra taşar. Ardından `ESC 2` eski aralığı geri getirir. CP857'de Türkçe harfler bir bayttır; çift genişlikte satıra yarısı kadar karakter sığar.
 
 Aynı belge JSON olarak:
 
@@ -192,7 +203,7 @@ Metin Python'un `cp857` kod çözücüsüyle yazılır. `ESC @` hemen ardından 
 | ç ğ ı İ ö ş ü | `87 A7 8D 98 94 9F 81` |
 | Ç Ğ Ö Ş Ü | `80 A6 99 9E 9A` |
 
-`Çiğ`, `80 69 A7` baytlarıdır: Ç, i, ğ. ASCII `Cig` değildir. Denenen Sunlux'ta Ç'nin çengeli kâğıttadır; `A7` glifi ise üzerinde breve olmayan bir g'dir. Bu, yazı tipinin ğ çizimidir. Program harfi `g` (`67`) yapmamıştır.
+`Çiğ`, `80 69 A7` baytlarıdır: Ç, i, ğ. ASCII `Cig` değildir. Denenen Sunlux'ta Ç'nin çengeli kâğıttadır. `A7` glifi üzerinde breve olmayan bir g'dir; `Şekerli` içindeki `Ş` (`9E`) ise çengelsiz bir S'dir. Yanlış kod sayfası bu baytları g ve S olarak çizmez (CP437'de `ğ` º, `Ş` ₧ olur). Eksik işaretler bu yazıcının PC857 yazı tipidir. O fişte fiyatlar `--- Ödeme ---` çizgisiyle aynı sağ kenarda biter; sütun doldurma şablonun istediğini yapar.
 
 Türk lirası işareti CP857, CP1254 ve ISO-8859-9 içinde yoktur; `₺` yerine `TL` gider. Kod sayfasının tutmadığı başka bir karakter, tek bayt gönderilmeden işi durdurur.
 

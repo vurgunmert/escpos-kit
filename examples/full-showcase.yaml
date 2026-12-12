@@ -1,0 +1,130 @@
+# Örnek Kafe — every layout feature in one job.
+# Not a fiscal receipt. Prices: 180+120+240+60+75+45 = 720, minus 20 = 700.
+# KDV %10 is included in the total (636,36 + 63,64 = 700,00).
+cut: partial
+feed: 4
+lines:
+  - image: logo.png
+    width: full
+    align: center
+    dither: threshold
+  - text: "ÖRNEK KAFE"
+    align: center
+    bold: true
+    size: large
+  - text: "Güneşli Mah. Çınar Sok. No: 8"
+    align: center
+    font: b
+  - text: "İstanbul"
+    align: center
+    font: b
+  - rule: "="
+  - text: "ÖĞLE  ·  Masa 4"
+    align: center
+    bold: true
+    underline: true
+  - left: "12.12.2026  14:30"
+    right: "Fiş 0042"
+    font: b
+  - text: "Garson: Ayşe"
+    align: right
+  - text: "Sipariş no: ORNEK0042"
+    align: left
+    font: b
+  - rule:
+      char: "-"
+      title: "Sipariş"
+  - left: "2  Mercimek çorbası"
+    right: "180,00"
+  - left: "1  Çiğ köfte dürüm, acılı, bol yeşillik ve nar ekşili"
+    right: "120,00"
+  - text: "    + acı sos, soğansız, bol yeşillik"
+    font: b
+  - left: "1  Izgara köfte"
+    right: "240,00"
+    bold: true
+  - left: "2  Ayran"
+    right: "60,00"
+  - left: "1  Sütlaç"
+    right: "75,00"
+  - left: "1  Şekerli Türk kahvesi"
+    right: "45,00"
+  - text: "    not: şekersiz olmasın, köpüklü"
+    font: b
+  - rule: "."
+  - left: "Ara toplam"
+    right: "720,00"
+  - left: "İndirim"
+    right: "-20,00"
+  - left: "KDV hariç"
+    right: "636,36"
+    font: b
+  - left: "KDV %10"
+    right: "63,64"
+    font: b
+  - rule: "-"
+  - left: "TOPLAM"
+    right: "700,00 TL"
+    bold: true
+    size: large
+  - rule:
+      char: "="
+      title: "Ödeme"
+  - text: "Nakit"
+    align: center
+    bold: true
+    invert: true
+  - rule:
+      char: "-"
+      title: "Yazı"
+  - text: "çÇğĞıİöÖşŞüÜ"
+    align: left
+  - text: "çÇğĞıİöÖşŞüÜ"
+    align: center
+    bold: true
+    underline: true
+  - text: "çÇğĞıİöÖşŞüÜ"
+    align: right
+    font: b
+  - text: "çÇğĞıİöÖşŞüÜ"
+    align: center
+    size: wide
+  - text: "çÇ ğĞ"
+    align: center
+    size: tall
+  - text: "ıİ öÖ"
+    align: center
+    bold: true
+    size: large
+  - text: "şŞ üÜ"
+    align: center
+    bold: true
+    invert: true
+  - text: "AFİYET OLSUN"
+    align: center
+    bold: true
+    underline: true
+    size: wide
+  - text: "KAFE"
+    align: center
+    bold: true
+    width: 3
+    height: 2
+  - qr: "https://example.com/menu"
+    width: 220
+    align: center
+  - text: "Menü ve görüşleriniz"
+    align: center
+    font: b
+  - barcode: "ORNEK0042"
+    type: code128
+    align: center
+    height: 120
+  - text: "Sipariş barkodu"
+    align: center
+    font: b
+  - rule: "-"
+  - text: "Teşekkürler. Yine bekleriz."
+    align: center
+    bold: true
+  - feed: 1

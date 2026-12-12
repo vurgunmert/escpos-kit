@@ -7,6 +7,7 @@ from dataclasses import replace
 
 from escpos_kit.config import Config
 from escpos_kit.encode import PARTIAL_CUT, encode_document
+from escpos_kit.layout import pair_rows
 from escpos_kit.template import Document, load_template, parse_template
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -20,9 +21,12 @@ class EncodeTest(unittest.TestCase):
         expected = bytes.fromhex(
             "1b40"
             "1b744f"
-            "1b4d00 1b6101 1d2111 1b4501 1b2d00"
+            # ESC J 24, then ESC 3 54: room for a double-height glyph.
+            "1b4a18 1b3336"
+            "1b4d00 1b6101 1d2111 1b4501 1b2d00 1d4200"
             "80a7 0a"
-            "1b4d00 1b6100 1d2100 1b4500 1b2d00"
+            "1b32"
+            "1b4d00 1b6100 1d2100 1b4500 1b2d00 1d4200"
             "0a"
             "1d564203"
         )
@@ -53,6 +57,35 @@ class EncodeTest(unittest.TestCase):
         self.assertIn(pair.encode("cp1254"), payload)
         self.assertIn(" Ödeme ".center(42, "-").encode("cp1254"), payload)
         self.assertNotIn(PARTIAL_CUT, payload)
+
+    def test_invert_and_tall_font_b_pitch(self):
+        payload = encode_document(
+            Document(cut="none", trailing_feed=0).text("şŞ", font="b", size="tall", invert=True, underline=True),
+            Config(),
+        )
+        self.assertIn(bytes((0x1B, 0x4A, 17, 0x1B, 0x33, 17 * 2 + 6)), payload)
+        self.assertIn(b"\x1dB\x01", payload)
+        self.assertIn(b"\x1b-\x01", payload)
+        self.assertIn("şŞ".encode("cp857"), payload)
+        self.assertTrue(payload.endswith(b"\x1b\x32"))
+
+    def test_full_showcase_uses_every_feature(self):
+        document = load_template(ROOT / "examples" / "full-showcase.yaml")
+        payload = encode_document(document, Config())
+        rows = pair_rows("1  Çiğ köfte dürüm, acılı, bol yeşillik ve nar ekşili", "120,00", 42)
+        self.assertGreater(len(rows), 1)
+        self.assertEqual(len(rows[-1]), 42)
+        self.assertTrue(rows[-1].endswith("120,00"))
+        self.assertIn(b"\x1b*\x21", payload)
+        self.assertNotIn(b"\x1dv0", payload)
+        self.assertIn(b"\x1dB\x01", payload)
+        self.assertIn(bytes((0x1B, 0x4A, 24)), payload)
+        self.assertIn("çÇğĞıİöÖşŞüÜ".encode("cp857"), payload)
+        self.assertIn("Çiğ".encode("cp857"), payload)
+        self.assertEqual("Çiğ".encode("cp857")[:3], bytes((0x80, 0x69, 0xA7)))
+        self.assertIn("700,00 TL".encode("cp857"), payload)
+        self.assertIn("Şekerli".encode("cp857"), payload)
+        self.assertTrue(payload.endswith(PARTIAL_CUT))
 
     def test_dotless_i_is_not_folded_to_ascii(self):
         payload = encode_document(Document(cut="none", trailing_feed=0).text("ıİ"), Config())

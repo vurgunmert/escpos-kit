@@ -17,6 +17,10 @@ from escpos_kit.template import Barcode, Columns, Cut, Feed, Picture, Qr, Rule, 
 PARTIAL_CUT = b"\x1dV\x42\x03"
 FULL_CUT = b"\x1dV\x00"
 
+# Font A is 12×24 and Font B is 9×17. GS ! scales the glyph and leaves
+# the line pitch alone, so a taller line is given its own pitch below.
+_FACE_HEIGHT = {"a": 24, "b": 17}
+
 
 def encode_document(document, config=None):
     """Encode ``document``. Nothing is sent to a printer."""
@@ -57,7 +61,7 @@ def encode_block(block, config, base_dir):
     if isinstance(block, Columns):
         columns = config.columns_for(block.style.font, block.style.width)
         rows = pair_rows(block.left, block.right, columns)
-        return style_bytes(block.style) + encode_text("\n".join(rows), config.codepage) + b"\n"
+        return _styled_lines("\n".join(rows), block.style, config)
     if isinstance(block, Rule):
         columns = config.columns_for(block.style.font, block.style.width)
         row = rule_row(block.char, block.title, columns)
@@ -99,6 +103,11 @@ def style_bytes(style):
             0x1B,
             0x2D,
             1 if style.underline else 0,
+            # GS B: white on black. The Sunlux manual turns underline off
+            # while this is on, and it does not touch pictures.
+            0x1D,
+            0x42,
+            1 if style.invert else 0,
         ]
     )
 
@@ -116,7 +125,29 @@ def cut_bytes(mode):
 def _text_bytes(text, style, config):
     columns = config.columns_for(style.font, style.width)
     rows = wrap_lines(text, columns)
-    return style_bytes(style) + encode_text("\n".join(rows), config.codepage) + b"\n"
+    return _styled_lines("\n".join(rows), style, config)
+
+
+def _styled_lines(text, style, config):
+    before, after = _line_pitch(style)
+    body = style_bytes(style) + encode_text(text, config.codepage) + b"\n"
+    return before + body + after
+
+
+def _line_pitch(style):
+    """Open room for a glyph that is taller than one normal line.
+
+    On the Sunlux, ``GS !`` draws the extra height upward and does not
+    change how far the next line feed moves. ``ESC J`` makes a gap above
+    the block. ``ESC 3`` keeps a wrapped second row of the same block
+    from landing on the first. ``ESC 2`` restores the default pitch.
+    """
+    if style.height <= 1:
+        return b"", b""
+    face = _FACE_HEIGHT[style.font]
+    extra = (style.height - 1) * face
+    pitch = style.height * face + 6
+    return bytes((0x1B, 0x4A, extra, 0x1B, 0x33, pitch)), b"\x1b\x32"
 
 
 def open_picture(picture, base_dir):

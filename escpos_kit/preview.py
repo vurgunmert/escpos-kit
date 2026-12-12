@@ -103,14 +103,16 @@ def _cut_mark(width, scale):
 
 def _render_block(block, config, base_dir, scale, paper):
     if isinstance(block, Text):
-        return _text_strips(sanitize(block.text), block.style, config, scale, paper)
+        return _with_clearance(block.style, scale, paper, _text_strips(sanitize(block.text), block.style, config, scale, paper))
     if isinstance(block, Columns):
         columns = config.columns_for(block.style.font, block.style.width)
         rows = pair_rows(block.left, block.right, columns)
-        return [ _draw_row(row, block.style, scale, paper) for row in rows ]
+        strips = [_draw_row(row, block.style, scale, paper) for row in rows]
+        return _with_clearance(block.style, scale, paper, strips)
     if isinstance(block, Rule):
         columns = config.columns_for(block.style.font, block.style.width)
-        return _text_strips(rule_row(block.char, block.title, columns), block.style, config, scale, paper)
+        strips = _text_strips(rule_row(block.char, block.title, columns), block.style, config, scale, paper)
+        return _with_clearance(block.style, scale, paper, strips)
     if isinstance(block, Feed):
         if block.lines == 0:
             return []
@@ -138,6 +140,15 @@ def _text_strips(text, style, config, scale, paper):
     return [_draw_row(row, style, scale, paper) for row in wrap_lines(text, columns)]
 
 
+def _with_clearance(style, scale, paper, strips):
+    """Blank dots above a tall line, matching the ESC J the encoder sends."""
+    if style.height <= 1 or not strips:
+        return strips
+    face_h = _FACE[style.font][1]
+    gap = _blank(paper, (style.height - 1) * face_h * scale)
+    return [gap, *strips]
+
+
 def _draw_row(text, style, scale, paper):
     cell_w, cell_h = _line_size(None, scale, style.font, style.width, style.height)
     image = _blank(paper, cell_h)
@@ -152,6 +163,9 @@ def _draw_row(text, style, scale, paper):
     else:
         x0 = 0
     draw = ImageDraw.Draw(image)
+    ink = (255, 255, 255) if style.invert else (0, 0, 0)
+    if style.invert:
+        draw.rectangle((x0, 0, max(x0, x0 + text_px - 1), cell_h - 1), fill=(0, 0, 0))
     for index, char in enumerate(text):
         if char == " ":
             continue
@@ -160,10 +174,11 @@ def _draw_row(text, style, scale, paper):
         glyph_h = bbox[3] - bbox[1]
         x = x0 + index * cell_w + max(0, (cell_w - glyph_w) // 2) - bbox[0]
         y = max(0, (cell_h - glyph_h) // 2) - bbox[1]
-        draw.text((x, y), char, font=font, fill=(0, 0, 0))
-    if style.underline:
+        draw.text((x, y), char, font=font, fill=ink)
+    # GS B disables underline while white-on-black is on.
+    if style.underline and not style.invert:
         y = cell_h - max(1, scale)
-        draw.line((x0, y, x0 + text_px - 1, y), fill=(0, 0, 0), width=max(1, scale))
+        draw.line((x0, y, x0 + text_px - 1, y), fill=ink, width=max(1, scale))
     return image
 
 

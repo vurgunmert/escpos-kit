@@ -16,6 +16,7 @@ class Style:
     align: str = "left"
     bold: bool = False
     underline: bool = False
+    invert: bool = False
     width: int = 1
     height: int = 1
     font: str = "a"
@@ -23,8 +24,8 @@ class Style:
     def __post_init__(self):
         if self.align not in ALIGNS:
             raise ValueError("Alignment must be left, center, or right.")
-        if not isinstance(self.bold, bool) or not isinstance(self.underline, bool):
-            raise ValueError("bold and underline must be true or false.")
+        if not isinstance(self.bold, bool) or not isinstance(self.underline, bool) or not isinstance(self.invert, bool):
+            raise ValueError("bold, underline, and invert must be true or false.")
         if type(self.width) is not int or not 1 <= self.width <= 8:
             raise ValueError("Character width must be from 1 to 8.")
         if type(self.height) is not int or not 1 <= self.height <= 8:
@@ -153,7 +154,7 @@ def _style(options, align=None):
         width, height = SIZES[size]
         data.setdefault("width", width)
         data.setdefault("height", height)
-    known = {"align", "bold", "underline", "width", "height", "font"}
+    known = {"align", "bold", "underline", "invert", "width", "height", "font"}
     unknown = sorted(set(data) - known)
     if unknown:
         raise ValueError(f"Unknown style options: {', '.join(unknown)}.")
