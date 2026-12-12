@@ -15,6 +15,9 @@ const STR = {
     src: "Dosya yolu", dither: "Görüntü", width: "Genişlik", height: "Yükseklik",
     symbol: "Barkod türü", stroke: "Çizgi kalınlığı", fill: "Dolu",
     x: "X", y: "Y", w: "En", h: "Boy",
+    fitted: "Kâğıda sığdırıldı",
+    fittedDetail: "Taşan öğe kâğıdın içine alındı. Bant, sığmayan öğeler için uzar.",
+    bandResize: "Bant yüksekliği",
     confirmPrint: "Bu fiş yapılandırılmış yazıcıya gönderilsin mi?",
     printed: "Gönderildi", bytes: "bayt", via: "üzerinden",
     previewFail: "Önizleme hatası", badData: "Sipariş verisi geçerli JSON değil.",
@@ -36,6 +39,9 @@ const STR = {
     src: "File path", dither: "Picture", width: "Width", height: "Height",
     symbol: "Barcode type", stroke: "Stroke", fill: "Filled",
     x: "X", y: "Y", w: "Width", h: "Height",
+    fitted: "Fitted to the paper",
+    fittedDetail: "An element was pulled back onto the paper. The band grows to fit the rest.",
+    bandResize: "Band height",
     confirmPrint: "Send this receipt to the configured printer?",
     printed: "Sent", bytes: "bytes", via: "via",
     previewFail: "Preview error", badData: "Order data is not valid JSON.",
@@ -49,6 +55,8 @@ let source = "sample"
 let sel = { band: 0, block: 0, child: null }
 let previewTimer = 0
 let drag = null
+let fitNotes = new Map()
+let viewScale = 1
 
 const $ = (id) => document.getElementById(id)
 const t = (key) => STR[lang][key] || key
@@ -73,8 +81,7 @@ document.addEventListener("DOMContentLoaded", async () => {
   })
   $("paper").addEventListener("change", () => {
     design.paper = $("paper").value
-    clampFree()
-    renderCanvas()
+    renderAll()
     schedulePreview()
   })
   $("save").addEventListener("click", () => download("design.json", JSON.stringify(design, null, 2)))
@@ -109,6 +116,14 @@ document.addEventListener("DOMContentLoaded", async () => {
   $("inspector").addEventListener("click", onInspectClick)
   window.addEventListener("pointermove", onPointerMove)
   window.addEventListener("pointerup", onPointerUp)
+  window.addEventListener("pointercancel", onPointerUp)
+  if (window.ResizeObserver) {
+    new ResizeObserver(() => {
+      if (!design || drag) return
+      const next = measureScale()
+      if (Math.abs(next - viewScale) > 0.01) renderCanvas()
+    }).observe($("stage"))
+  }
   applyStatic()
   renderTools()
   await loadSample()
@@ -158,12 +173,36 @@ function renderTools() {
     <div class="group"><h2>${esc(t("addFree"))}</h2>${free.map((kind) => `<button type="button" data-add="free:${kind}">${esc(t(kind))}</button>`).join("")}</div>`
 }
 
+function measureScale() {
+  const stage = $("stage")
+  if (!stage) return 1
+  const available = stage.clientWidth - 28
+  const dots = paperWidth()
+  if (available < 200 || available >= dots) return 1
+  return available / dots
+}
+
 function renderCanvas() {
+  if (!design) return
+  fitAll()
+  viewScale = measureScale()
   const width = paperWidth()
+  const scale = viewScale
   $("stage").innerHTML = design.bands.map((band, bandIndex) => {
-    const body = band.layout === "flow" ? flowBand(band, bandIndex) : freeBand(band, bandIndex, width)
-    return `<div class="band"><div class="band-head"><span>${esc(t(band.layout))} ${bandIndex + 1}</span><span>${band.layout === "free" ? band.height + " dot" : ""}</span></div><div class="sheet" style="width:${width}px">${body}</div></div>`
+    const body = band.layout === "flow" ? `<div class="flow-pad">${flowBand(band, bandIndex)}</div>` : freeBand(band, bandIndex, width)
+    const frameH = band.layout === "free" ? Math.ceil((band.height + 14) * scale) : 48
+    return `<div class="band"><div class="band-head"><span>${esc(t(band.layout))} ${bandIndex + 1}</span><span>${band.layout === "free" ? band.height + " dot" : ""}</span></div><div class="zoom" data-scale="${scale}" style="width:${Math.round(width * scale)}px;height:${frameH}px"><div class="sheet" style="width:${width}px;transform:scale(${scale})">${body}</div></div></div>`
   }).join("")
+  requestAnimationFrame(syncZoom)
+}
+
+function syncZoom() {
+  document.querySelectorAll(".zoom").forEach((zoom) => {
+    const sheet = zoom.querySelector(".sheet")
+    const scale = Number(zoom.dataset.scale) || 1
+    if (!sheet) return
+    zoom.style.height = Math.ceil(sheet.offsetHeight * scale) + "px"
+  })
 }
 
 function flowBand(band, bandIndex) {
@@ -197,9 +236,10 @@ function freeBand(band, bandIndex, width) {
   const selectedBand = sel.band === bandIndex && sel.block == null
   const elements = band.elements.map((element, index) => {
     const selected = sel.band === bandIndex && sel.block === index
-    return `<div class="element${selected ? " selected" : ""}" data-band="${bandIndex}" data-block="${index}" data-free="1" style="left:${element.x}px;top:${element.y}px;width:${element.w}px;height:${element.h}px">${esc(summary(element))}<span class="handle" data-resize="1"></span></div>`
+    const note = fitNotes.get(bandIndex + ":" + index)
+    return `<div class="element${selected ? " selected" : ""}${note ? " has-warn" : ""}" data-band="${bandIndex}" data-block="${index}" data-free="1" style="left:${element.x}px;top:${element.y}px;width:${element.w}px;height:${element.h}px">${esc(summary(element))}${note ? `<em class="flag">${esc(note)}</em>` : ""}<span class="handle" data-resize="1"></span></div>`
   }).join("")
-  return `<div class="free${selectedBand ? " selected" : ""}" data-band="${bandIndex}" data-band-only="1" style="width:${width}px;height:${band.height}px">${elements}</div>`
+  return `<div class="free${selectedBand ? " selected" : ""}" data-band="${bandIndex}" data-band-only="1" data-dots="${width}" style="width:${width}px;height:${band.height}px">${elements}</div><div class="band-resize" data-band-resize="1" data-band="${bandIndex}" title="${esc(t("bandResize"))}"></div>`
 }
 
 function onStageClick(event) {
@@ -215,14 +255,36 @@ function onStageClick(event) {
 }
 
 function onPointerDown(event) {
+  const bandHandle = event.target.closest("[data-band-resize]")
+  if (bandHandle) {
+    const bandIndex = Number(bandHandle.dataset.band)
+    const band = design.bands[bandIndex]
+    const host = bandHandle.parentElement.querySelector(".free")
+    sel = { band: bandIndex, block: null, child: null }
+    drag = {
+      mode: "band",
+      x: event.clientX,
+      y: event.clientY,
+      oh: band.height,
+      band,
+      host,
+      scale: dotScale(host),
+      moved: false,
+    }
+    if (host.setPointerCapture) host.setPointerCapture(event.pointerId)
+    event.preventDefault()
+    renderInspector()
+    return
+  }
   const node = event.target.closest("[data-free]")
   if (!node) return
   sel = { band: Number(node.dataset.band), block: Number(node.dataset.block), child: null }
   document.querySelectorAll(".selected").forEach((item) => item.classList.remove("selected"))
   node.classList.add("selected")
   const element = selectedElement()
+  const host = node.closest(".free")
   drag = {
-    mode: event.target.dataset.resize ? "resize" : "move",
+    mode: event.target.closest("[data-resize]") ? "resize" : "move",
     x: event.clientX,
     y: event.clientY,
     ox: element.x,
@@ -230,30 +292,91 @@ function onPointerDown(event) {
     ow: element.w,
     oh: element.h,
     element,
+    node,
+    host,
+    scale: dotScale(host),
     moved: false,
   }
+  if (node.setPointerCapture) node.setPointerCapture(event.pointerId)
+  event.preventDefault()
   renderInspector()
 }
 
-function onPointerMove(event) {
-  if (!drag || !drag.element) return
-  const dx = Math.round(event.clientX - drag.x)
-  const dy = Math.round(event.clientY - drag.y)
-  drag.moved = true
-  const band = design.bands[sel.band]
-  if (drag.mode === "move") {
-    drag.element.x = clamp(drag.ox + dx, 0, paperWidth() - drag.element.w)
-    drag.element.y = clamp(drag.oy + dy, 0, band.height - drag.element.h)
-  } else {
-    drag.element.w = clamp(drag.ow + dx, 8, paperWidth() - drag.element.x)
-    drag.element.h = clamp(drag.oh + dy, 8, band.height - drag.element.y)
+// Screen pixels and paper dots differ once the canvas is scaled to the
+// stage, or the browser is zoomed. The ratio is the free canvas as drawn.
+function dotScale(node) {
+  if (!node) return 1
+  const rect = node.getBoundingClientRect()
+  const dots = Number(node.dataset.dots) || paperWidth()
+  if (rect.width < 1 || dots < 1) return 1
+  return rect.width / dots
+}
+
+function pointerDots(event) {
+  const scale = drag.scale > 0 ? drag.scale : 1
+  return {
+    dx: Math.round((event.clientX - drag.x) / scale),
+    dy: Math.round((event.clientY - drag.y) / scale),
   }
-  const node = document.querySelector(".element.selected")
-  if (node) {
-    node.style.left = drag.element.x + "px"
-    node.style.top = drag.element.y + "px"
-    node.style.width = drag.element.w + "px"
-    node.style.height = drag.element.h + "px"
+}
+
+function onPointerMove(event) {
+  if (!drag || drag.mode === "card") return
+  const { dx, dy } = pointerDots(event)
+  if (!dx && !dy) return
+  drag.moved = true
+  const band = drag.band || design.bands[sel.band]
+  const width = paperWidth()
+  if (drag.mode === "band") {
+    const content = contentBottom(band)
+    band.height = clamp(drag.oh + dy, Math.max(8, content), 1200)
+    paintFreeDrag(band)
+    return
+  }
+  if (!drag.element) return
+  if (drag.mode === "move") {
+    drag.element.x = snapEdge(drag.ox + dx, 0, width - drag.element.w)
+    drag.element.y = clamp(drag.oy + dy, 0, 1200 - drag.element.h)
+  } else {
+    const minH = drag.element.type === "line" ? 2 : 8
+    let w = drag.ow + dx
+    let h = drag.oh + dy
+    const right = snapEdge(drag.element.x + Math.max(8, w), drag.element.x + 8, width)
+    w = right - drag.element.x
+    h = clamp(h, minH, Math.max(minH, 1200 - drag.element.y))
+    if (drag.element.type === "qr") {
+      const room = Math.max(1, Math.min(width - drag.element.x, 1200 - drag.element.y))
+      const floor = Math.min(32, room)
+      const side = clamp(Math.max(drag.ow + dx, drag.oh + dy), floor, room)
+      w = side
+      h = side
+    }
+    drag.element.w = w
+    drag.element.h = h
+  }
+  band.height = Math.max(band.height, Math.min(1200, drag.element.y + drag.element.h))
+  paintFreeDrag(band)
+}
+
+function paintFreeDrag(band) {
+  if (drag.node) {
+    drag.node.style.left = drag.element.x + "px"
+    drag.node.style.top = drag.element.y + "px"
+    drag.node.style.width = drag.element.w + "px"
+    drag.node.style.height = drag.element.h + "px"
+  }
+  const host = drag.host
+  if (host) host.style.height = band.height + "px"
+  const wrap = host && host.closest(".band")
+  if (wrap) {
+    const label = wrap.querySelector(".band-head span:last-child")
+    if (label) label.textContent = band.height + " dot"
+  }
+  const zoom = host && host.closest(".zoom")
+  const sheet = host && host.parentElement
+  if (zoom && sheet) {
+    const scale = Number(zoom.dataset.scale) || 1
+    zoom.style.height = Math.ceil(sheet.offsetHeight * scale) + "px"
   }
 }
 
@@ -262,7 +385,7 @@ function onPointerUp() {
   const moved = drag.moved
   drag = null
   if (moved) {
-    renderCanvas()
+    renderAll()
     schedulePreview()
   }
 }
@@ -385,8 +508,10 @@ function onInspect(event) {
     target[key] = input.checked
   } else if (input.type === "number") {
     target[key] = Number(input.value)
-    if (target.layout === "free") clampFree()
-    if (target.x != null) clampElement(target)
+    renderCanvas()
+    schedulePreview()
+    if (document.body.contains(input) && String(target[key]) !== input.value) input.value = target[key]
+    return
   } else {
     target[key] = input.value
   }
@@ -488,25 +613,60 @@ function flowBlock(kind) {
 function addFree(kind) {
   let index = design.bands[sel.band] && design.bands[sel.band].layout === "free" ? sel.band : design.bands.findIndex((band) => band.layout === "free")
   if (index < 0) {
-    design.bands.push({ id: uid(), layout: "free", height: 160, elements: [] })
+    design.bands.push({ id: uid(), layout: "free", height: 96, elements: [] })
     index = design.bands.length - 1
   }
   const band = design.bands[index]
-  const element = freeElement(kind, band.elements.length)
+  const element = freeElement(kind, band)
   band.elements.push(element)
+  band.height = Math.max(band.height, Math.min(1200, element.y + element.h + 8))
   sel = { band: index, block: band.elements.length - 1, child: null }
 }
 
-function freeElement(kind, index) {
-  const y = 8 + (index % 3) * 36
-  const box = { x: 16, y, w: Math.min(240, paperWidth() - 32), h: 32 }
+function freeElement(kind, band) {
+  const width = paperWidth()
+  const maxW = Math.max(32, width - 16)
+  const presets = {
+    text: { w: Math.min(220, maxW), h: 36 },
+    rect: { w: Math.min(180, maxW), h: 80 },
+    ellipse: { w: 72, h: 72 },
+    line: { w: Math.min(240, maxW), h: 4 },
+    image: { w: Math.min(180, maxW), h: 80 },
+    qr: { w: Math.min(112, maxW), h: Math.min(112, maxW) },
+    barcode: { w: Math.min(240, maxW), h: 72 },
+  }
+  const size = presets[kind] || presets.text
+  if (kind === "qr") {
+    const side = Math.min(size.w, size.h, maxW)
+    size.w = side
+    size.h = side
+  }
+  const box = placeBox(band, size.w, size.h, width)
   if (kind === "text") return { type: "text", text: "Metin", align: "left", bold: false, size: "normal", ...box }
-  if (kind === "rect") return { type: "rect", ...box, w: Math.min(400, paperWidth() - 32), h: 80, stroke: 2, fill: false }
-  if (kind === "ellipse") return { type: "ellipse", x: paperWidth() - 80, y: 16, w: 56, h: 56, stroke: 2, fill: false }
-  if (kind === "line") return { type: "line", x: 16, y: 16 + index * 8, w: Math.min(360, paperWidth() - 32), h: 2, stroke: 2 }
-  if (kind === "image") return { type: "image", src: "logo.png", dither: "threshold", ...box, w: Math.min(320, paperWidth() - 32), h: 80 }
-  if (kind === "qr") return { type: "qr", data: "https://example.com/menu", x: 16, y: 16, w: 140, h: 140 }
-  return { type: "barcode", data: "ORNEK0042", symbology: "code128", x: 16, y: 16, w: Math.min(360, paperWidth() - 32), h: 80 }
+  if (kind === "rect") return { type: "rect", stroke: 2, fill: false, ...box }
+  if (kind === "ellipse") return { type: "ellipse", stroke: 2, fill: false, ...box }
+  if (kind === "line") return { type: "line", stroke: 2, ...box }
+  if (kind === "image") return { type: "image", src: "logo.png", dither: "threshold", ...box }
+  if (kind === "qr") return { type: "qr", data: "https://example.com/menu", ...box }
+  return { type: "barcode", data: "ORNEK0042", symbology: "code128", ...box }
+}
+
+function placeBox(band, w, h, width) {
+  const gap = 8
+  const boxAt = (x, y) => ({ x, y, w, h })
+  const hits = (box) => band.elements.some((element) => overlaps(box, element, gap))
+  for (let y = 8; y + h <= 1200; y += 8) {
+    for (let x = 8; x + w <= width; x += 8) {
+      const box = boxAt(x, y)
+      if (!hits(box)) return box
+    }
+  }
+  const y = band.elements.reduce((max, element) => Math.max(max, element.y + element.h + gap), 8)
+  return boxAt(8, clamp(y, 0, Math.max(0, 1200 - h)))
+}
+
+function overlaps(a, b, gap) {
+  return a.x < b.x + b.w + gap && a.x + a.w + gap > b.x && a.y < b.y + b.h + gap && a.y + a.h + gap > b.y
 }
 
 function selectedObject() {
@@ -525,22 +685,75 @@ function selectedElement() {
   return band && band.elements ? band.elements[sel.block] : null
 }
 
-function clampFree() {
-  const width = paperWidth()
-  for (const band of design.bands) {
-    if (band.layout !== "free") continue
-    for (const element of band.elements) clampElement(element, width, band.height)
-  }
+function fitAll() {
+  fitNotes = new Map()
+  design.bands.forEach((band, index) => {
+    if (band.layout === "free") fitBand(band, index)
+  })
 }
 
-function clampElement(element, width = paperWidth(), height = 1200) {
-  element.w = clamp(element.w, 1, width)
-  element.h = clamp(element.h, 1, height)
-  element.x = clamp(element.x, 0, width - element.w)
-  element.y = clamp(element.y, 0, Math.max(0, height - element.h))
+function fitBand(band, bandIndex) {
+  const width = paperWidth()
+  let content = 8
+  band.elements.forEach((element, index) => {
+    let w = Math.round(Number(element.w))
+    let h = Math.round(Number(element.h))
+    let x = Math.round(Number(element.x))
+    let y = Math.round(Number(element.y))
+    if (!Number.isFinite(w) || w < 1) w = 1
+    if (!Number.isFinite(h) || h < 1) h = 1
+    if (!Number.isFinite(x)) x = 0
+    if (!Number.isFinite(y)) y = 0
+    let pulled = false
+    if (w > width) {
+      w = width
+      pulled = true
+    }
+    if (x < 0) {
+      x = 0
+      pulled = true
+    }
+    if (x + w > width) {
+      x = width - w
+      pulled = true
+    }
+    if (y < 0) {
+      y = 0
+      pulled = true
+    }
+    if (y + h > 1200) {
+      if (y >= 1200) {
+        h = Math.min(h, 1200)
+        y = 1200 - h
+      }
+      if (y + h > 1200) h = 1200 - y
+      pulled = true
+    }
+    element.x = x
+    element.y = y
+    element.w = w
+    element.h = h
+    content = Math.max(content, y + h)
+    if (pulled) fitNotes.set(bandIndex + ":" + index, t("fitted"))
+  })
+  let requested = Math.round(Number(band.height))
+  if (!Number.isFinite(requested)) requested = content
+  band.height = Math.max(clamp(requested, 8, 1200), Math.min(1200, content))
+}
+
+function contentBottom(band) {
+  return band.elements.reduce((max, element) => Math.max(max, element.y + element.h), 8)
+}
+
+function snapEdge(value, min, max) {
+  if (max < min) return min
+  if (value < min + 4) return min
+  if (value > max - 4) return max
+  return Math.max(min, Math.min(max, value))
 }
 
 function clamp(value, min, max) {
+  if (max < min) return min
   return Math.max(min, Math.min(max, value))
 }
 
@@ -572,7 +785,10 @@ async function runPreview() {
   }
   const blob = await response.blob()
   const url = URL.createObjectURL(blob)
-  $("preview").innerHTML = `<img alt="${esc(t("preview"))}" src="${url}">`
+  const serverNote = response.headers.get("X-Escpos-Warnings")
+  const note = fitNotes.size ? t("fittedDetail") : serverNote || ""
+  const banner = note ? `<p class="warn">${esc(note)}</p>` : ""
+  $("preview").innerHTML = `${banner}<img alt="${esc(t("preview"))}" src="${url}">`
 }
 
 async function printDesign() {

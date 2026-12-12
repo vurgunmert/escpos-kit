@@ -5,8 +5,10 @@ A design is a list of bands.
 * ``flow`` bands are rows and columns. Text, rules, feeds, pictures, QR
   codes, and barcodes become the same document blocks the template
   language uses, so the printer receives native text commands.
-* ``free`` bands place elements by dot. The whole band is one bitmap and
-  travels through the picture command (``ESC *`` on a Sunlux).
+* ``free`` bands place elements by dot. The band grows to fit them, and a
+  box that would hang off the paper is pulled back in instead of failing
+  the preview. The whole band is one bitmap and travels through the picture
+  command (``ESC *`` on a Sunlux).
 
 The two can sit on the same receipt: a flow header, a free stamp, then
 more flow lines. A design with no free band and no picture is text
@@ -82,8 +84,13 @@ def load_data(path):
     return data
 
 
-def parse_design(data):
-    """Validate a design and fill defaults. Unknown keys are rejected."""
+def parse_design(data, warnings=None):
+    """Validate a design and fill defaults. Unknown keys are rejected.
+
+    Free elements that hang off the paper are fitted back on. ``warnings``
+    collects a short note for each element that had to move, shrink, or clip.
+    A band that only needs to grow taller is silent.
+    """
     if not isinstance(data, dict):
         raise ValueError("A design must be a JSON object.")
     _unknown(data, _TOP_KEYS, "design")
@@ -107,13 +114,15 @@ def parse_design(data):
     if len(bands) > 40:
         raise ValueError("A design can have at most 40 bands.")
     width = 576 if paper == "80mm" else 384
+    if warnings is None:
+        warnings = []
     return {
         "version": DESIGN_VERSION,
         "name": name,
         "paper": paper,
         "cut": cut,
         "feed": feed,
-        "bands": [_band(band, index, width) for index, band in enumerate(bands, start=1)],
+        "bands": [_band(band, index, width, warnings) for index, band in enumerate(bands, start=1)],
     }
 
 
@@ -139,7 +148,7 @@ def _bind_parsed(parsed, data):
     return out
 
 
-def compile_design(design, config=None, data=None, base_dir=None, roots=None):
+def compile_design(design, config=None, data=None, base_dir=None, roots=None, warnings=None):
     """Compile a design to a :class:`Document`.
 
     ``data`` fills placeholders. Without it, ``{{tokens}}`` stay so a
@@ -148,7 +157,7 @@ def compile_design(design, config=None, data=None, base_dir=None, roots=None):
     """
     from dataclasses import replace
 
-    parsed = parse_design(design)
+    parsed = parse_design(design, warnings=warnings)
     if data is not None:
         if not isinstance(data, dict):
             raise ValueError("Design data must be a JSON object.")
@@ -214,7 +223,7 @@ def render_free_band(band, paper_width, base_dir=None, roots=None):
     return canvas
 
 
-def _band(band, index, paper_width):
+def _band(band, index, paper_width, warnings=None):
     if not isinstance(band, dict):
         raise ValueError(f"Band {index} must be an object.")
     layout = band.get("layout")
@@ -240,13 +249,40 @@ def _band(band, index, paper_width):
             raise ValueError(f"Band {index} needs at least one element.")
         if len(elements) > 80:
             raise ValueError(f"Band {index} has more than 80 elements.")
+        if warnings is None:
+            warnings = []
+        placed = []
+        bottom = height
+        for number, element in enumerate(elements, start=1):
+            label = f"band {index} element {number}"
+            if not isinstance(element, dict):
+                raise ValueError(f"{label} must be an object.")
+            kind = element.get("type")
+            if kind not in _ELEMENT_KEYS:
+                raise ValueError(f"{label} has an unknown type {kind!r}.")
+            _unknown(element, _ELEMENT_KEYS[kind], label)
+            box = _box(element, label, paper_width, warnings)
+            bottom = max(bottom, box["y"] + box["h"])
+            placed.append((element, box))
+        if bottom > 1200:
+            bottom = 1200
+            for number, (_element_data, box) in enumerate(placed, start=1):
+                if box["y"] + box["h"] <= bottom:
+                    continue
+                label = f"band {index} element {number}"
+                if box["y"] >= bottom:
+                    box["h"] = min(box["h"], bottom)
+                    box["y"] = bottom - box["h"]
+                else:
+                    box["h"] = max(1, bottom - box["y"])
+                warnings.append(f"{label} was clipped to the band.")
         return {
             "layout": "free",
             "id": _optional_id(band.get("id"), f"band {index}"),
-            "height": height,
+            "height": bottom,
             "elements": [
-                _element(element, index, number, paper_width, height)
-                for number, element in enumerate(elements, start=1)
+                _element(element, index, number, box)
+                for number, (element, box) in enumerate(placed, start=1)
             ],
         }
     raise ValueError(f"Band {index} layout must be 'flow' or 'free'.")
@@ -278,15 +314,12 @@ def _block(block, band_index, number):
     return _content(block, kind, label)
 
 
-def _element(element, band_index, number, paper_width, band_height):
+def _element(element, band_index, number, box):
     label = f"band {band_index} element {number}"
-    if not isinstance(element, dict):
-        raise ValueError(f"{label} must be an object.")
     kind = element.get("type")
     if kind not in _ELEMENT_KEYS:
         raise ValueError(f"{label} has an unknown type {kind!r}.")
     _unknown(element, _ELEMENT_KEYS[kind], label)
-    box = _box(element, label, paper_width, band_height)
     parsed = _content(element, kind, label) if kind in ("text", "image", "qr", "barcode") else {"type": kind}
     parsed.update(box)
     if kind in ("rect", "ellipse", "line"):
@@ -439,7 +472,12 @@ def _image_fields(block, label):
     return source
 
 
-def _box(element, label, paper_width, band_height):
+def _box(element, label, paper_width, warnings):
+    """Read a box in dots and pull it back onto the paper width.
+
+    Vertical overflow is not an error. The caller grows the band, and only
+    clips when the result would pass 1200 dots.
+    """
     box = {}
     for key in ("x", "y", "w", "h"):
         value = element.get(key)
@@ -448,8 +486,21 @@ def _box(element, label, paper_width, band_height):
         box[key] = value
     if box["w"] < 1 or box["h"] < 1:
         raise ValueError(f"{label} width and height must be at least 1 dot.")
-    if box["x"] < 0 or box["y"] < 0 or box["x"] + box["w"] > paper_width or box["y"] + box["h"] > band_height:
-        raise ValueError(f"{label} does not fit on the paper.")
+    moved = False
+    if box["w"] > paper_width:
+        box["w"] = paper_width
+        moved = True
+    if box["x"] < 0:
+        box["x"] = 0
+        moved = True
+    if box["x"] + box["w"] > paper_width:
+        box["x"] = paper_width - box["w"]
+        moved = True
+    if box["y"] < 0:
+        box["y"] = 0
+        moved = True
+    if moved:
+        warnings.append(f"{label} was fitted to the paper.")
     return box
 
 

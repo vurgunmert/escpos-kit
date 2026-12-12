@@ -8,7 +8,15 @@ from pathlib import Path
 from PIL import Image
 
 from escpos_kit.config import Config
-from escpos_kit.design import bind_design, compile_design, layout_columns, load_data, load_design, parse_design
+from escpos_kit.design import (
+    bind_design,
+    compile_design,
+    layout_columns,
+    load_data,
+    load_design,
+    parse_design,
+    render_free_band,
+)
 from escpos_kit.encode import encode_document
 from escpos_kit.preview import render_preview
 
@@ -132,6 +140,107 @@ class DesignTest(unittest.TestCase):
         narrow = compile_design({**design, "paper": "58mm"})
         self.assertEqual(render_preview(narrow, Config(), scale=1).width, 384)
 
+    def test_free_band_grows_and_a_wide_box_is_pulled_back(self):
+        design = {
+            "version": 1,
+            "paper": "80mm",
+            "cut": "none",
+            "feed": 0,
+            "bands": [
+                {
+                    "layout": "free",
+                    "height": 80,
+                    "elements": [
+                        {"type": "rect", "x": 500, "y": 90, "w": 200, "h": 40, "stroke": 2, "fill": True},
+                    ],
+                }
+            ],
+        }
+        warnings = []
+        parsed = parse_design(design, warnings=warnings)
+        band = parsed["bands"][0]
+        element = band["elements"][0]
+        self.assertEqual(design["bands"][0]["height"], 80)
+        self.assertEqual(band["height"], 130)
+        self.assertEqual(element["w"], 200)
+        self.assertEqual(element["x"], 576 - 200)
+        self.assertEqual(element["y"], 90)
+        self.assertTrue(any("fitted to the paper" in note for note in warnings))
+        image = render_free_band(band, 576)
+        self.assertEqual(image.size, (576, 130))
+        self.assertEqual(image.getpixel((575, 100)), (0, 0, 0))
+        self.assertNotEqual(image.getpixel((10, 10)), (0, 0, 0))
+        document = compile_design(design, warnings=[])
+        self.assertEqual(len(document.blocks), 1)
+
+    def test_free_band_clips_at_the_height_cap_and_narrow_paper(self):
+        warnings = []
+        parsed = parse_design(
+            {
+                "version": 1,
+                "cut": "none",
+                "feed": 0,
+                "bands": [
+                    {
+                        "layout": "free",
+                        "height": 80,
+                        "elements": [{"type": "rect", "x": 0, "y": 1100, "w": 20, "h": 200, "fill": True}],
+                    }
+                ],
+            },
+            warnings=warnings,
+        )
+        element = parsed["bands"][0]["elements"][0]
+        self.assertEqual(parsed["bands"][0]["height"], 1200)
+        self.assertEqual(element["y"], 1100)
+        self.assertEqual(element["h"], 100)
+        self.assertTrue(any("clipped" in note for note in warnings))
+        narrow = []
+        fitted = parse_design(
+            {
+                "version": 1,
+                "paper": "58mm",
+                "cut": "none",
+                "feed": 0,
+                "bands": [
+                    {
+                        "layout": "free",
+                        "height": 64,
+                        "elements": [{"type": "ellipse", "x": -12, "y": 8, "w": 80, "h": 40}],
+                    }
+                ],
+            },
+            warnings=narrow,
+        )
+        box = fitted["bands"][0]["elements"][0]
+        self.assertEqual(box["x"], 0)
+        self.assertEqual(box["w"], 80)
+        self.assertLessEqual(box["x"] + box["w"], 384)
+        self.assertTrue(narrow)
+        with self.assertRaises(ValueError):
+            parse_design(
+                {
+                    "version": 1,
+                    "cut": "none",
+                    "feed": 0,
+                    "bands": [
+                        {
+                            "layout": "free",
+                            "height": 40,
+                            "elements": [{"type": "line", "x": 1.5, "y": 1, "w": 10, "h": 2}],
+                        }
+                    ],
+                }
+            )
+
+    def test_sample_free_stamp_stays_as_drawn(self):
+        warnings = []
+        parsed = parse_design(load_design(DESIGN), warnings=warnings)
+        stamp = parsed["bands"][1]
+        self.assertEqual(stamp["height"], 120)
+        self.assertEqual(stamp["elements"][0]["w"], 504)
+        self.assertEqual(warnings, [])
+
     def test_image_path_cannot_escape_the_allowed_root(self):
         design = {
             "version": 1,
@@ -200,3 +309,37 @@ class DesignerServerTest(unittest.TestCase):
 
         with Image.open(BytesIO(png)) as image:
             self.assertEqual(image.width, 576 * 2)
+
+    def test_overflow_still_previews(self):
+        design = {
+            "version": 1,
+            "paper": "80mm",
+            "cut": "none",
+            "feed": 0,
+            "bands": [
+                {
+                    "layout": "free",
+                    "height": 80,
+                    "elements": [
+                        {"type": "text", "text": "AFİYET OLSUN", "x": 16, "y": 16, "w": 200, "h": 32, "align": "left"},
+                        {"type": "qr", "data": "https://example.com/menu", "x": 16, "y": 140, "w": 112, "h": 112},
+                        {"type": "rect", "x": 560, "y": 16, "w": 80, "h": 48, "stroke": 2},
+                        {"type": "ellipse", "x": 360, "y": 20, "w": 72, "h": 72, "stroke": 2},
+                        {"type": "line", "x": 16, "y": 270, "w": 240, "h": 4, "stroke": 2},
+                    ],
+                }
+            ],
+        }
+        body = json.dumps({"design": design, "data": {}, "source": "local"}).encode("utf-8")
+        request = urllib.request.Request(self.base + "/api/preview", data=body, headers={"Content-Type": "application/json"})
+        with urllib.request.urlopen(request) as response:
+            png = response.read()
+            note = response.headers.get("X-Escpos-Warnings") or ""
+            self.assertEqual(response.status, 200)
+        self.assertIn("fitted to the paper", note)
+        self.assertNotIn("does not fit", note)
+        from io import BytesIO
+
+        with Image.open(BytesIO(png)) as image:
+            self.assertEqual(image.width, 576 * 2)
+            self.assertGreater(image.height, 280 * 2)

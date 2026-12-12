@@ -81,7 +81,8 @@ class DesignerHandler(BaseHTTPRequestHandler):
             if data == "":
                 data = None
             base, roots = self._roots(body.get("source"))
-            document = compile_design(design, self.server.config, data, base, roots)
+            warnings = []
+            document = compile_design(design, self.server.config, data, base, roots, warnings)
         except (KeyError, TypeError, ValueError, json.JSONDecodeError, OSError) as error:
             self._json({"error": str(error)}, 400)
             return
@@ -97,6 +98,9 @@ class DesignerHandler(BaseHTTPRequestHandler):
             self.send_response(200)
             self.send_header("Content-Type", "image/png")
             self.send_header("Content-Length", str(len(payload)))
+            if warnings:
+                note = " | ".join(warnings).encode("ascii", "replace").decode("ascii")
+                self.send_header("X-Escpos-Warnings", note[:700])
             self.end_headers()
             self.wfile.write(payload)
             return
