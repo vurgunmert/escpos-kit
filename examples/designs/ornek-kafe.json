@@ -1,0 +1,118 @@
+{
+  "version": 1,
+  "name": "Örnek Kafe",
+  "paper": "80mm",
+  "cut": "partial",
+  "feed": 4,
+  "bands": [
+    {
+      "id": "header",
+      "layout": "flow",
+      "blocks": [
+        {"type": "image", "src": "../logo.png", "width": "full", "align": "center", "dither": "threshold"},
+        {"type": "text", "text": "{{business}}", "align": "center", "bold": true, "size": "large"},
+        {"type": "text", "text": "{{address}}", "align": "center", "font": "b"},
+        {"type": "text", "text": "{{city}}", "align": "center", "font": "b"},
+        {"type": "rule", "char": "="},
+        {"type": "text", "text": "{{service}}  ·  {{table}}", "align": "center", "bold": true, "underline": true},
+        {
+          "type": "columns",
+          "font": "b",
+          "columns": [
+            {"text": "{{date}}", "weight": 1, "align": "left"},
+            {"text": "Fiş {{order}}", "weight": 1, "align": "right"}
+          ]
+        },
+        {"type": "text", "text": "Garson: {{waiter}}", "align": "right"},
+        {"type": "text", "text": "Sipariş no: {{order}}", "align": "left", "font": "b"},
+        {"type": "rule", "char": "-", "title": "Sipariş"},
+        {
+          "type": "repeat",
+          "over": "items",
+          "blocks": [
+            {
+              "type": "columns",
+              "columns": [
+                {"text": "{{qty}}", "chars": 3, "align": "left"},
+                {"text": "{{name}}", "weight": 1, "align": "left"},
+                {"text": "{{price}}", "chars": 8, "align": "right"}
+              ]
+            },
+            {"type": "text", "text": "    {{note}}", "font": "b", "skip_empty": true}
+          ]
+        },
+        {"type": "rule", "char": "."},
+        {
+          "type": "columns",
+          "columns": [
+            {"text": "Ara toplam", "weight": 1},
+            {"text": "{{subtotal}}", "chars": 8, "align": "right"}
+          ]
+        },
+        {
+          "type": "columns",
+          "columns": [
+            {"text": "İndirim", "weight": 1},
+            {"text": "{{discount}}", "chars": 8, "align": "right"}
+          ]
+        },
+        {
+          "type": "columns",
+          "font": "b",
+          "columns": [
+            {"text": "KDV hariç", "weight": 1},
+            {"text": "{{vat_base}}", "chars": 8, "align": "right"}
+          ]
+        },
+        {
+          "type": "columns",
+          "font": "b",
+          "columns": [
+            {"text": "KDV %10", "weight": 1},
+            {"text": "{{vat}}", "chars": 8, "align": "right"}
+          ]
+        },
+        {"type": "rule", "char": "-"},
+        {
+          "type": "columns",
+          "bold": true,
+          "size": "large",
+          "columns": [
+            {"text": "TOPLAM", "weight": 1},
+            {"text": "{{total}}", "chars": 10, "align": "right"}
+          ]
+        },
+        {"type": "rule", "char": "=", "title": "Ödeme"},
+        {"type": "text", "text": "{{payment}}", "align": "center", "bold": true, "invert": true},
+        {"type": "rule", "char": "-", "title": "Yazı"},
+        {"type": "text", "text": "çÇğĞıİöÖşŞüÜ", "align": "left"},
+        {"type": "text", "text": "çÇğĞıİöÖşŞüÜ", "align": "center", "bold": true, "underline": true},
+        {"type": "text", "text": "çÇğĞıİöÖşŞüÜ", "align": "right", "font": "b"},
+        {"type": "text", "text": "çÇğĞıİöÖşŞüÜ", "align": "center", "size": "wide"},
+        {"type": "text", "text": "çÇ ğĞ", "align": "center", "size": "tall"},
+        {"type": "text", "text": "ıİ öÖ", "align": "center", "bold": true, "size": "large"},
+        {"type": "text", "text": "şŞ üÜ", "align": "center", "bold": true, "invert": true},
+        {"type": "text", "text": "AFİYET OLSUN", "align": "center", "bold": true, "underline": true, "size": "wide"},
+        {"type": "text", "text": "KAFE", "align": "center", "bold": true, "width": 3, "height": 2},
+        {"type": "qr", "data": "{{menu_url}}", "width": 220, "align": "center"},
+        {"type": "text", "text": "Menü ve görüşleriniz", "align": "center", "font": "b"},
+        {"type": "barcode", "data": "{{order}}", "symbology": "code128", "align": "center", "height": 120},
+        {"type": "text", "text": "Sipariş barkodu", "align": "center", "font": "b"},
+        {"type": "rule", "char": "-"},
+        {"type": "text", "text": "Teşekkürler. Yine bekleriz.", "align": "center", "bold": true},
+        {"type": "feed", "lines": 1}
+      ]
+    },
+    {
+      "id": "stamp",
+      "layout": "free",
+      "height": 120,
+      "elements": [
+        {"type": "rect", "x": 36, "y": 8, "w": 504, "h": 104, "stroke": 3},
+        {"type": "ellipse", "x": 460, "y": 32, "w": 56, "h": 56, "stroke": 2},
+        {"type": "line", "x": 64, "y": 28, "w": 360, "h": 2, "stroke": 2},
+        {"type": "text", "x": 64, "y": 40, "w": 380, "h": 48, "text": "AFİYET OLSUN", "align": "center", "bold": true, "size": "wide"}
+      ]
+    }
+  ]
+}

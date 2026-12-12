@@ -16,6 +16,7 @@ The picture above is a preview, not a scan of paper. The gray dashed line is whe
 - PNG and JPEG pictures, as `ESC *` 24-dot bands on Sunlux (or `GS v 0` / `GS ( L` when configured), with Floyd–Steinberg dithering or a threshold
 - QR codes and Code 128, Code 39, EAN-13, and EAN-8, drawn as images so a flaky native QR command is not required
 - Native ESC/POS QR as an option
+- A local visual designer (`escpos-kit designer`) that saves a JSON design the CLI can print
 
 Turkish letters (ç ğ ı İ ö ş ü and the capitals) go out as IBM code page 857 after `FS .` and `ESC t`. Lines with `ş Ş ğ Ğ ı İ` are bitmaps unless a tested code page is selected. See [Turkish letters](#turkish-letters).
 
@@ -102,6 +103,8 @@ A job is sent once. If it times out, look at the paper before printing again. A 
 ```sh
 escpos-kit print-text examples/receipt.yaml
 escpos-kit print-text examples/full-showcase.yaml
+escpos-kit print-design examples/designs/ornek-kafe.json --data examples/designs/order.json
+escpos-kit designer
 escpos-kit print-image examples/logo.png --dither threshold
 escpos-kit qr "https://example.com/menu"
 escpos-kit qr "https://example.com/menu" --native
@@ -167,6 +170,24 @@ The same document as JSON:
 ```
 
 In YAML, write `cut: "none"`. A bare `no` is a boolean, and the parser rejects it.
+
+## Designer
+
+`escpos-kit designer` starts a page at `http://127.0.0.1:8765/` and opens it in the browser. The page is served from this program. It does not load anything from the internet, and it does not need Node or a build step. `--listen 8765` changes the port. `--no-open` leaves the browser closed.
+
+The paper is 576 dots on 80 mm and 384 on 58 mm. Add text, rows of columns, a repeating item row, pictures, a QR code, a barcode, separators, and blank lines. Those sit in a **flow** band and print as native text commands (pictures, QR, and barcodes still use the picture command). A flow line that contains ş Ş ğ Ğ ı İ is a bitmap instead, unless `text_mode` is `native`. **Free** bands are a dot canvas: drag a text, picture, QR, barcode, box, ellipse, or line, and resize it. A new QR is a square that fits on the paper. The band grows taller as you add or drag, and the bottom edge of the band can be dragged to add blank paper. Dragging stays inside the paper width. The page measures the canvas on screen, so a zoomed browser still moves elements by dots. A box that would hang off the paper is pulled back in, the element is marked, and the preview still draws. A free band is one bitmap sent with `ESC *`, the same path that already prints logos on the Sunlux. A receipt can mix the two: flow lines, then a boxed stamp, then more flow lines.
+
+`{{table}}`, `{{total}}`, and `{{items}}` are placeholders. A block with `"type": "repeat", "over": "items"` is printed once per object in that list, so quantity, name, and price stay in columns while the name wraps. `skip_empty: true` drops a note line when the note is blank. The designer shows the print preview from the same renderer the CLI uses.
+
+Save downloads a JSON file. Print sends it to the printer in `escpos-kit.yaml`.
+
+```sh
+escpos-kit print-design examples/designs/ornek-kafe.json --data examples/designs/order.json
+```
+
+`examples/designs/ornek-kafe.json` is the Örnek Kafe showcase: logo, styles, Turkish letters, item rows, QR, barcode, and a free-placement stamp at the bottom. Image paths in a design are relative to the design file. In the browser, an uploaded picture is stored inside the JSON.
+
+The page opens in Turkish. The English button switches the labels.
 
 ## Library
 

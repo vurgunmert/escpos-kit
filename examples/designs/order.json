@@ -1,0 +1,25 @@
+{
+  "business": "ÖRNEK KAFE",
+  "address": "Güneşli Mah. Çınar Sok. No: 8",
+  "city": "İstanbul",
+  "service": "ÖĞLE",
+  "table": "Masa 4",
+  "date": "12.12.2026  14:30",
+  "waiter": "Ayşe",
+  "order": "ORNEK0042",
+  "menu_url": "https://example.com/menu",
+  "subtotal": "720,00",
+  "discount": "-20,00",
+  "vat_base": "636,36",
+  "vat": "63,64",
+  "total": "700,00 TL",
+  "payment": "Nakit",
+  "items": [
+    {"qty": "2", "name": "Mercimek çorbası", "price": "180,00", "note": ""},
+    {"qty": "1", "name": "Çiğ köfte dürüm, acılı, bol yeşillik ve nar ekşili", "price": "120,00", "note": "+ acı sos, soğansız, bol yeşillik"},
+    {"qty": "1", "name": "Izgara köfte", "price": "240,00", "note": ""},
+    {"qty": "2", "name": "Ayran", "price": "60,00", "note": ""},
+    {"qty": "1", "name": "Sütlaç", "price": "75,00", "note": ""},
+    {"qty": "1", "name": "Şekerli Türk kahvesi", "price": "45,00", "note": "şekersiz olmasın, köpüklü"}
+  ]
+}
