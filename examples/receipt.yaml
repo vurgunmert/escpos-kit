@@ -1,0 +1,45 @@
+# Sample receipt. Turkish letters are encoded as CP857.
+# This is not a fiscal receipt.
+lines:
+  - text: "ÖRNEK KAFE"
+    align: center
+    bold: true
+    size: large
+  - text: "Güneşli Mah. Çınar Sok. No: 8"
+    align: center
+  - text: "İstanbul"
+    align: center
+  - rule: "-"
+  - text: "ÖĞLE  ·  Masa 4"
+    align: center
+    underline: true
+  - rule: "-"
+  - left: "Mercimek çorbası"
+    right: "90,00"
+  - left: "Çiğ köfte"
+    right: "120,00"
+  - left: "Izgara köfte"
+    right: "240,00"
+    bold: true
+  - left: "Ayran"
+    right: "30,00"
+  - left: "Sütlaç"
+    right: "75,00"
+  - left: "Şekerli Türk kahvesi"
+    right: "45,00"
+  - rule:
+      char: "-"
+      title: "Ödeme"
+  - left: "Ara toplam"
+    right: "600,00"
+  - left: "İndirim"
+    right: "-15,00"
+  - left: "TOPLAM"
+    right: "585,00 TL"
+    bold: true
+  - feed: 1
+  - text: "Ücretsiz çay ikramı"
+    align: center
+  - text: "Teşekkürler"
+    align: center
+    bold: true

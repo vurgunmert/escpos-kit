@@ -1,0 +1,53 @@
+# Copy this file to escpos-kit.yaml (next to where you run the command,
+# or to ~/.config/escpos-kit/config.yaml). escpos-kit.yaml is gitignored.
+
+# sunlux-80: 80mm, 576 dots, 42 Font A columns, PC857 via ESC t 79.
+# sunlux-58: 58mm, 384 dots, 32 columns, same code page.
+# epson-80: 80mm, 48 Font A columns, PC857 via ESC t 13.
+profile: sunlux-80
+
+# usb: macOS CUPS USB backend (Sunlux shows up as usb://Printer/POS-80).
+# cups: a CUPS queue, macOS or Linux, via `lp -o raw`.
+# windows: a Windows RAW spooler queue (needs pywin32).
+# network: raw TCP, usually port 9100.
+# file: write the ESC/POS bytes to `output` instead of printing.
+connection: usb
+
+usb_host: Printer
+usb_path: /POS-80
+
+# Queue name for connection: cups or connection: windows.
+# windows uses the default printer when this is null.
+printer_name: null
+
+# Used only for connection: network. 192.0.2.10 is a documentation address
+# (RFC 5737); replace it with the printer's address.
+host: 192.0.2.10
+port: 9100
+timeout: 20
+
+# Used only for connection: file.
+output: receipt.bin
+
+paper: 80mm
+# Hardware Font A on 576 dots is 48 columns (12 dots each). 42 matches the
+# width used with this Sunlux and leaves a small right margin. Set 48 to
+# use the full line. Font B is 4/3 of this number (56 when this is 42).
+# columns: 42
+# width_dots: 576
+
+# Bytes are IBM CP857. codepage_number is the ESC t argument.
+# Sunlux RP8020 field charts use 79. Epson TM printers use 13.
+# If Turkish letters are wrong, print a self-test and use the page number
+# it lists for PC857 or WPC1254. Set codepage to cp1254 when the page is
+# Windows-1254 (Epson often uses 48).
+codepage: cp857
+codepage_number: 79
+
+# floyd is for photos. threshold is for line art, QR codes, and barcodes.
+dither: floyd
+threshold: 128
+
+# Blank lines, then a cut, after every job. The partial cut is GS V 66 3.
+feed: 4
+cut: partial

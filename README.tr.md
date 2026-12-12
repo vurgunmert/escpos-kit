@@ -1,0 +1,237 @@
+# escpos-kit
+
+[English](README.md)
+
+ESC/POS termal fiş yazıcıları için küçük bir araç. Metin şablonları, logolar, QR kodlar ve barkodlar basar; yazıcı yokken aynı işi PNG olarak çizer. Varsayılan ayar, 80 mm Sunlux fiş yazıcısıdır (576 nokta, POS-80 sınıfı). 58 mm rulo bir ayar değişikliğidir.
+
+![Örnek fiş](examples/previews/receipt.png)
+
+Yukarıdaki görüntü önizlemedir, kâğıdın taraması değildir. Gri kesik çizgi kesicinin yerini gösterir; kâğıda basılmaz.
+
+## Ne basar
+
+- Hizalama, kalın, altı çizili, Font A/B, çift genişlik ve çift yükseklik
+- Ürün ve fiyat sütunları
+- Ayraç, boş satır ve kesim
+- PNG ve JPEG görseller; tek renk raster (`GS v 0`), Floyd–Steinberg titreme veya eşik
+- QR, Code 128, Code 39, EAN-13 ve EAN-8; yazıcının kendi QR komutu güvenilmez olduğu için görüntü olarak
+- İstenirse yazıcının kendi ESC/POS QR komutu
+
+Türkçe harfler (ç ğ ı İ ö ş ü ve büyükleri) `ESC t` ile kod sayfası seçildikten sonra IBM 857 olarak gider. Ayrıntı: [Türkçe harfler](#türkçe-harfler).
+
+## Kurulum
+
+Python 3.10 veya daha yeni.
+
+```sh
+python -m venv .venv
+source .venv/bin/activate
+pip install -e .
+```
+
+Windows'ta kuyruk eklentisini de kurun:
+
+```powershell
+py -m venv .venv
+.venv\Scripts\Activate.ps1
+pip install -e ".[windows]"
+```
+
+Önizleme, Türkçe harf içeren bir eş aralıklı yazı tipi kullanır. Debian ve Ubuntu: `sudo apt install fonts-dejavu-core`. macOS ve Windows'ta Courier New veya Consolas vardır; önizleme onları kullanır.
+
+## Yazıcısız deneme
+
+```sh
+escpos-kit preview examples/receipt.yaml -o receipt.png
+escpos-kit preview examples/logo-qr.yaml -o logo-qr.png
+```
+
+`--scale 2` (varsayılan) her yazıcı noktası için iki piksel çizer. `--scale 1` bire bir noktadır.
+
+![Logo, QR ve barkod](examples/previews/logo-qr.png)
+
+## Yazıcı ayarı
+
+Örneği kopyalayıp düzenleyin:
+
+```sh
+cp examples/escpos-kit.example.yaml escpos-kit.yaml
+```
+
+Program sırayla `./escpos-kit.yaml`, `./escpos-kit.json` ve `~/.config/escpos-kit/config.yaml` dosyalarına bakar. `escpos-kit.yaml` git tarafından yok sayılır; yazıcı adresi depoda durmaz.
+
+```yaml
+profile: sunlux-80
+connection: usb   # usb, cups, windows, network veya file
+paper: 80mm
+codepage: cp857
+codepage_number: 79
+```
+
+| `connection` | Baytların gittiği yer |
+| --- | --- |
+| `usb` | macOS CUPS USB arka ucu. Sunlux POS-80, `usb://Printer/POS-80` olarak görünür. Kuyruk gerekmez. |
+| `cups` | macOS veya Linux'ta bir CUPS kuyruğu: `lp -d AD -o raw`. `printer_name` gerekir. |
+| `windows` | pywin32 ile tek bir RAW kuyruk işi. `printer_name` verin; null varsayılan yazıcıdır. |
+| `network` | Ham TCP, çoğu zaman 9100. `host` gerekir. |
+| `file` | ESC/POS baytlarını `output` dosyasına yazar. |
+
+Örnekteki `192.0.2.10` bir belgeleme adresidir ([RFC 5737](https://www.rfc-editor.org/rfc/rfc5737)), yazıcı değildir. Kendi adresinizle değiştirin.
+
+Profiller:
+
+| Profil | Kâğıt | Nokta | Font A sütun | Kod sayfası |
+| --- | --- | --- | --- | --- |
+| `sunlux-80` | 80 mm | 576 | 42 | CP857, `ESC t 79` |
+| `sunlux-58` | 58 mm | 384 | 32 | CP857, `ESC t 79` |
+| `epson-80` | 80 mm | 576 | 48 | CP857, `ESC t 13` |
+
+576 noktalık kafada Font A 12×24'tür; 48 sütun satırı doldurur. Sunlux varsayılanı 42 sütundur ve sağda küçük bir boşluk bırakır. Satırın tamamı için `columns: 48` yazın. Font B (9 nokta) bunun 4/3'ü kadar sütun kullanır (42 iken 56).
+
+Her iş bir kez gönderilir. Zaman aşımında yeniden basmadan önce kâğıda bakın. İkinci gönderim ikinci fiş çıkarabilir.
+
+## Komutlar
+
+```sh
+escpos-kit print-text examples/receipt.yaml
+escpos-kit print-image examples/logo.png --dither threshold
+escpos-kit qr "https://example.com/menu"
+escpos-kit qr "https://example.com/menu" --native
+escpos-kit barcode ORNEK001 --type code128
+escpos-kit print-text examples/receipt.yaml --preview /tmp/receipt.png
+```
+
+`--config`, `--connection`, `--host`, `--port`, `--printer-name`, `--paper`, `--codepage` ve `--codepage-number` o çalıştırma için dosyayı ezer. `--no-cut` kâğıdı kesmez.
+
+## Şablon
+
+YAML veya JSON, aynı anahtarlar. Düz bir satır metindir.
+
+```yaml
+lines:
+  - text: "ÖRNEK KAFE"
+    align: center      # left, center, right
+    bold: true
+    underline: true
+    size: large        # normal, large, wide, tall
+    font: a            # a veya b
+  - left: "Çay"
+    right: "15 TL"
+    bold: true
+  - rule: "-"
+  - rule:
+      title: "Ödeme"
+  - feed: 1
+  - image: logo.png    # şablon dosyasına göre yol
+    width: 576         # nokta, ya da full, ya da native
+    dither: threshold  # floyd veya threshold
+  - qr: "https://example.com/menu"
+    width: 260
+    # native: true
+  - barcode: "ORNEK001"
+    type: code128      # code128, code39, ean13, ean8
+```
+
+`size: large` çift genişlik ve çift yüksekliktir. Ürün satırları doldurulur; fiyat sağa yaslanır, satır ortalanmaz. EAN-13, 12 hane (kontrol hanesi eklenir) veya 13 hane (kontrol hanesi doğrulanır) kabul eder.
+
+Aynı belge JSON olarak:
+
+```json
+{"lines": [{"text": "ÖRNEK KAFE", "align": "center", "bold": true, "size": "large"}]}
+```
+
+YAML'de `cut: "none"` yazın. Tırnaksız `no` boolean olur ve ayrıştırıcı bunu reddeder.
+
+## Kütüphane
+
+```python
+from escpos_kit import Config, Printer, load_template
+
+config = Config.from_profile("sunlux-80", connection="network", host="192.0.2.10")
+printer = Printer(config)
+printer.print_template("examples/receipt.yaml")
+printer.print_image("examples/logo.png", dither="threshold")
+printer.print_qr("https://example.com/menu")
+
+document = load_template("examples/receipt.yaml")
+payload = printer.encode(document)          # bayt; henüz gönderilmez
+printer.preview(document, "receipt.png", scale=2)
+```
+
+Belgeyi kodla da kurabilirsiniz:
+
+```python
+from escpos_kit import Document
+
+document = Document()
+document.text("ÖRNEK KAFE", align="center", bold=True, size="large")
+document.columns("Çay", "15 TL")
+document.qr("https://example.com/menu")
+```
+
+## Türkçe harfler
+
+Metin Python'un `cp857` kod çözücüsüyle yazılır. `ESC @` hemen ardından `ESC t n` (`1B 74 n`) kod sayfasını seçer.
+
+| | |
+| --- | --- |
+| ç ğ ı İ ö ş ü | `87 A7 8D 98 94 9F 81` |
+| Ç Ğ Ö Ş Ü | `80 A6 99 9E 9A` |
+
+Türk lirası işareti CP857, CP1254 ve ISO-8859-9 içinde yoktur; `₺` yerine `TL` gider. Kod sayfasının tutmadığı başka bir karakter, tek bayt gönderilmeden işi durdurur.
+
+`codepage_number` yazıcının kendi indeksidir ve markadan markaya değişir:
+
+- **Sunlux RP8020 / POS-80:** Türkiye'deki kurulum çizelgeleri PC857 için **79** kullanır. Sunlux programlama kılavuzundaki kısa tablo (sayfa 0–10 ve 16–21) Türkçe sayfa listelemez; 79'u kendi cihazınızda doğrulayın.
+- **Epson TM:** PC857 **13**'tür. Windows-1254 (CP1254) çoğu modelde **48**'dir. CP1254 için `codepage: cp1254` de yazın.
+
+İndeksi yazıcıdan okumak için: kapatın, FEED'e basılı tutun, açın, kendi test baskısı başlayınca FEED'i bırakın. PC857 veya Turkish satırının yanındaki numarayı kullanın.
+
+## Sunlux yazıcıda deneme
+
+Önce önizleyin (`escpos-kit preview …`). Sonra bir kopya basın ve yeniden basmadan önce kâğıdı okuyun.
+
+### macOS, USB
+
+Sunlux POS-80'i süren yol budur: CUPS USB arka ucu, PDF kuyruğu değil.
+
+1. Yazıcıyı bağlayıp açın.
+2. `lpinfo --include-schemes usb -v` tek bir `direct usb://Printer/POS-80…` satırı göstermelidir. Birden fazla eşleşme reddedilir; fazla yazıcıyı çıkarın.
+3. `escpos-kit.yaml` içinde `connection: usb`, `usb_host: Printer`, `usb_path: /POS-80`.
+4. `escpos-kit print-text examples/receipt.yaml`
+5. ç ğ ı İ ö ş ü harflerini, kalın yazıyı, büyük başlığı ve kesimi kontrol edin. Ardından `escpos-kit print-image examples/logo.png` ve `escpos-kit qr "https://example.com/menu"`.
+
+Yazıcı zaten bir CUPS kuyruğuysa `connection: cups` ve `printer_name` de olur (`lp -o raw`).
+
+### Windows
+
+1. Ham ESC/POS kabul eden bir kuyruk kurun. PDF veya ofis sürücüsü bu baytları basmaz.
+2. `pip install pywin32`
+3. Kuyrukları listeleyin:
+
+   ```powershell
+   py -c "import win32print; print([p[2] for p in win32print.EnumPrinters(2)])"
+   ```
+
+4. `connection: windows` ve `printer_name` olarak bu adı yazın (null varsayılan yazıcıdır). Addaki ters bölü, JSON ve YAML'de kaçar.
+5. Örnek fişi basıp kâğıdı kontrol edin.
+
+### Ağ
+
+`connection: network`, `host` yazıcının adresi, `port: 9100`. Birçok Sunlux 9100 dinler. Örnekteki adres gerçek bir yazıcı değildir.
+
+### 58 mm
+
+`profile: sunlux-58` veya `paper: 58mm`. Bu, 384 nokta ve 32 Font A sütunudur.
+
+## Testler
+
+```sh
+python -m unittest discover -s tests -v
+```
+
+GitHub Actions bunu Python 3.11 ve 3.12 üzerinde çalıştırır. Testler ESC/POS baytlarını, şablonları, raster paketlemeyi, QR ve barkodu, PNG önizlemeyi ve arka uçları (sahte Windows kuyruğu ve yerel bir TCP soketi) denetler. Bir yazıcıya bağlanmazlar.
+
+## Lisans
+
+[MIT](LICENSE).
