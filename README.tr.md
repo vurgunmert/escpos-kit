@@ -16,6 +16,7 @@ Yukarıdaki görüntü önizlemedir, kâğıdın taraması değildir. Gri kesik 
 - PNG ve JPEG görseller; Sunlux'ta `ESC *` 24 noktalık şeritler (ayarlanırsa `GS v 0` veya `GS ( L`), Floyd–Steinberg titreme veya eşik
 - QR, Code 128, Code 39, EAN-13 ve EAN-8; yazıcının kendi QR komutu güvenilmez olduğu için görüntü olarak
 - İstenirse yazıcının kendi ESC/POS QR komutu
+- Yerel görsel tasarımcı (`escpos-kit designer`); JSON kaydeder, komut satırı basar
 
 Türkçe harfler (ç ğ ı İ ö ş ü ve büyükleri) `ESC t` ile kod sayfası seçildikten sonra IBM 857 olarak gider. Ayrıntı: [Türkçe harfler](#türkçe-harfler).
 
@@ -102,6 +103,8 @@ Her iş bir kez gönderilir. Zaman aşımında yeniden basmadan önce kâğıda 
 ```sh
 escpos-kit print-text examples/receipt.yaml
 escpos-kit print-text examples/full-showcase.yaml
+escpos-kit print-design examples/designs/ornek-kafe.json --data examples/designs/order.json
+escpos-kit designer
 escpos-kit print-image examples/logo.png --dither threshold
 escpos-kit qr "https://example.com/menu"
 escpos-kit qr "https://example.com/menu" --native
@@ -166,6 +169,24 @@ Aynı belge JSON olarak:
 ```
 
 YAML'de `cut: "none"` yazın. Tırnaksız `no` boolean olur ve ayrıştırıcı bunu reddeder.
+
+## Tasarımcı
+
+`escpos-kit designer`, `http://127.0.0.1:8765/` adresinde bir sayfa açar ve tarayıcıyı başlatır. Sayfa bu programdan gelir. İnternetten bir şey yüklemez; Node veya bir derleme adımı gerekmez. `--listen 8765` kapıyı değiştirir. `--no-open` tarayıcıyı açmaz.
+
+Kâğıt 80 mm'de 576, 58 mm'de 384 noktadır. Metin, sütunlu satır, tekrarlayan ürün satırı, görsel, QR, barkod, ayraç ve boşluk eklenir. Bunlar bir **akış** bandındadır ve yerli metin komutlarıyla basılır (görsel, QR ve barkod yine resim komutunu kullanır). **Serbest** bant bir nokta tuvalidir: metin, görsel, QR, barkod, kutu, elips veya çizgiyi sürükleyip boyutunu değiştirirsiniz. Serbest bant tek bir bitmap olarak çizilir ve `ESC *` ile gider; Sunlux'ta logoyu basan yolun aynısı. Bir fişte ikisi karışabilir: akış satırları, sonra kutulu bir damga, sonra yine akış.
+
+`{{table}}`, `{{total}}` ve `{{items}}` yer tutucudur. `"type": "repeat", "over": "items"` bloğu, listedeki her nesne için bir kez basılır; adet, ad ve fiyat sütunlarda kalır, uzun ad alt satıra akar. `skip_empty: true` not boşsa o satırı atlar. Tasarımcıdaki önizleme, komut satırının kullandığı aynı çiziciyi kullanır.
+
+Kaydet, bir JSON dosyası indirir. Yazdır, `escpos-kit.yaml` içindeki yazıcıya gönderir.
+
+```sh
+escpos-kit print-design examples/designs/ornek-kafe.json --data examples/designs/order.json
+```
+
+`examples/designs/ornek-kafe.json`, Örnek Kafe vitrinidir: logo, biçimler, Türkçe harfler, ürün satırları, QR, barkod ve altta serbest yerleşimli bir damga. Tasarımdaki görsel yolları tasarım dosyasına göredir. Tarayıcıda yüklenen resim JSON'un içine gömülür.
+
+Sayfa Türkçe açılır. English düğmesi yazıları değiştirir.
 
 ## Kütüphane
 

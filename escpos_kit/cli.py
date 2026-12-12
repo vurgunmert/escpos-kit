@@ -7,6 +7,7 @@ from pathlib import Path
 
 from escpos_kit import __version__
 from escpos_kit.config import Config, default_config_path, load_config
+from escpos_kit.design import compile_design, load_data, load_design
 from escpos_kit.preview import save_preview
 from escpos_kit.printer import Printer
 from escpos_kit.template import Document, load_template
@@ -54,6 +55,16 @@ def _main(argv):
     barcode.add_argument("--type", default="code128", dest="symbology", help="code128, code39, ean13, or ean8")
     _common(barcode)
 
+    design = commands.add_parser("print-design", help="Print a JSON receipt design")
+    design.add_argument("design", type=Path)
+    design.add_argument("--data", type=Path, help="JSON object that fills {{placeholders}}")
+    _common(design)
+
+    designer = commands.add_parser("designer", help="Open the visual receipt designer in a browser")
+    designer.add_argument("--listen", type=int, default=8765, help="Local port (default 8765)")
+    designer.add_argument("--no-open", action="store_true", help="Do not open a browser")
+    designer.add_argument("--config", type=Path)
+
     preview = commands.add_parser("preview", help="Render a template to a PNG, with no printer")
     preview.add_argument("template", type=Path)
     preview.add_argument("-o", "--output", type=Path, required=True)
@@ -62,6 +73,11 @@ def _main(argv):
     preview.add_argument("--paper", choices=("80mm", "58mm"))
 
     args = parser.parse_args(argv)
+    if args.command == "designer":
+        from escpos_kit.designer.server import serve
+
+        serve(port=args.listen, config=_config(args, warn=False), open_browser=not args.no_open)
+        return 0
     if args.command == "preview":
         config = _config(args, warn=False)
         document = load_template(args.template)
@@ -72,7 +88,15 @@ def _main(argv):
         return 0
 
     config = _config(args, warn=not args.preview)
-    document = _document(args)
+    if args.command == "print-design":
+        data = load_data(args.data) if args.data else None
+        document = compile_design(load_design(args.design), config, data, args.design.parent)
+        if args.paper:
+            document.paper = args.paper
+        if args.no_cut:
+            document.cut = "none"
+    else:
+        document = _document(args)
     if args.preview:
         save_preview(document, args.preview, config, scale=args.scale)
         print(f"Wrote {args.preview}")

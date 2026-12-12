@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Fiş tasarımı — escpos-kit</title>
+  <link rel="stylesheet" href="/static/designer.css">
+</head>
+<body>
+  <header class="top">
+    <div class="brand">
+      <span class="mark" aria-hidden="true"></span>
+      <div>
+        <strong>escpos-kit</strong>
+        <span data-i18n="title">Fiş tasarımı</span>
+      </div>
+    </div>
+    <label class="paper">
+      <span data-i18n="paper">Kâğıt</span>
+      <select id="paper">
+        <option value="80mm">80 mm · 576</option>
+        <option value="58mm">58 mm · 384</option>
+      </select>
+    </label>
+    <div class="actions">
+      <button type="button" id="lang" class="ghost">English</button>
+      <button type="button" id="open" class="ghost" data-i18n="open">Aç</button>
+      <button type="button" id="save" class="ghost" data-i18n="save">Kaydet</button>
+      <button type="button" id="print" class="solid" data-i18n="print">Yazdır</button>
+      <input id="file" type="file" accept="application/json,.json" hidden>
+    </div>
+  </header>
+  <main>
+    <aside class="tools" id="tools"></aside>
+    <section class="stage" id="stage"></section>
+    <aside class="side">
+      <section id="inspector"></section>
+      <section class="preview-wrap">
+        <header>
+          <h2 data-i18n="preview">Baskı önizlemesi</h2>
+          <p data-i18n="previewHint">Yazıcıya gidecek görüntünün aynısı.</p>
+        </header>
+        <div id="preview"></div>
+      </section>
+      <section class="data-wrap">
+        <header>
+          <h2 data-i18n="dataTitle">Sipariş verisi</h2>
+          <button type="button" id="save-data" class="text" data-i18n="saveData">Veriyi indir</button>
+        </header>
+        <textarea id="data" spellcheck="false"></textarea>
+        <p id="status" role="status"></p>
+      </section>
+    </aside>
+  </main>
+  <script src="/static/designer.js"></script>
+</body>
+</html>
