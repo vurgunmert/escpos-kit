@@ -19,6 +19,7 @@ class CliTest(unittest.TestCase):
         self.assertEqual(config.image_mode, "column")
         self.assertEqual(config.column_spacing, 24)
         self.assertEqual(config.codepage, "cp857")
+        self.assertEqual(config.text_mode, "auto")
         self.assertEqual(config.host, "192.0.2.10")
         self.assertIsNone(config.printer_name)
         for value in (
@@ -31,6 +32,7 @@ class CliTest(unittest.TestCase):
             {"unknown": 1},
             {"printer_name": ""},
             {"cut": "no"},
+            {"text_mode": "bitmap"},
         ):
             with self.subTest(value=value), self.assertRaises(ValueError):
                 config_from_mapping(value)
@@ -46,14 +48,14 @@ class CliTest(unittest.TestCase):
             self.assertTrue(preview.is_file())
             config_path = Path(directory) / "escpos-kit.yaml"
             config_path.write_text(
-                "connection: file\noutput: job.bin\ncut: none\nfeed: 0\n",
+                "connection: file\noutput: job.bin\ncut: none\nfeed: 0\ntext_mode: native\n",
                 encoding="utf-8",
             )
             code = main(["print-text", str(ROOT / "examples" / "receipt.yaml"), "--config", str(config_path)])
             self.assertEqual(code, 0)
             payload = Path(directory, "job.bin").read_bytes()
             self.assertIn("Çiğ köfte".encode("cp857"), payload)
-            self.assertTrue(payload.startswith(b"\x1b@\x1bt\x4f"))
+            self.assertTrue(payload.startswith(b"\x1b@\x1c.\x1bt\x4f"))
             image = Path(directory) / "logo.png"
             code = main(
                 [
@@ -76,6 +78,21 @@ class CliTest(unittest.TestCase):
             self.assertEqual(code, 0)
             native = Path(directory, "job.bin").read_bytes()
             self.assertIn(b"\x1d(k", native)
+            code = main(
+                [
+                    "codepage-test",
+                    "--config",
+                    str(config_path),
+                    "--pages",
+                    "13,79",
+                    "--no-cut",
+                ]
+            )
+            self.assertEqual(code, 0)
+            slip = Path(directory, "job.bin").read_bytes()
+            self.assertIn(b"\x1c.\x1bt\x0d 13 857 ", slip)
+            self.assertIn(b"\x1c.\x1bt\x4f 79 857 ", slip)
+            self.assertIn("şŞğĞıİ".encode("cp857"), slip)
 
     def test_library_api_matches_the_file_backend(self):
         with tempfile.TemporaryDirectory() as directory:

@@ -48,6 +48,7 @@ CONNECTIONS = ("usb", "cups", "windows", "network", "file")
 CUTS = ("partial", "full", "none")
 DITHERS = ("floyd", "threshold")
 IMAGE_MODES = ("column", "raster", "graphics")
+TEXT_MODES = ("auto", "native", "raster")
 
 _KEYS = {
     "profile",
@@ -67,6 +68,7 @@ _KEYS = {
     "dither",
     "threshold",
     "image_mode",
+    "text_mode",
     "column_spacing",
     "feed",
     "cut",
@@ -101,6 +103,10 @@ class Config:
     threshold: int = 128
     # column: ESC * 24-dot bands. This Sunlux printed GS v 0 as text.
     image_mode: str = "column"
+    # auto: a line with ş Ş ğ Ğ ı İ is a bitmap, so those letters print
+    # even when ESC t is ignored. native: code-page bytes only.
+    # raster: every text line is a bitmap.
+    text_mode: str = "auto"
     column_spacing: int = 24
     feed: int = 4
     cut: str = "partial"
@@ -172,6 +178,10 @@ class Config:
             raise ValueError("threshold must be from 0 to 255.")
         if self.image_mode not in IMAGE_MODES:
             raise ValueError("image_mode must be 'column', 'raster', or 'graphics'.")
+        if self.text_mode == "image":
+            self.text_mode = "raster"
+        if self.text_mode not in TEXT_MODES:
+            raise ValueError("text_mode must be 'auto', 'native', or 'raster'.")
         spacing = _as_int(self.column_spacing, "column_spacing")
         if not 1 <= spacing <= 255:
             raise ValueError("column_spacing must be from 1 to 255.")

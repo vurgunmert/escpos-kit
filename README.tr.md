@@ -17,7 +17,7 @@ Yukarıdaki görüntü önizlemedir, kâğıdın taraması değildir. Gri kesik 
 - QR, Code 128, Code 39, EAN-13 ve EAN-8; yazıcının kendi QR komutu güvenilmez olduğu için görüntü olarak
 - İstenirse yazıcının kendi ESC/POS QR komutu
 
-Türkçe harfler (ç ğ ı İ ö ş ü ve büyükleri) `ESC t` ile kod sayfası seçildikten sonra IBM 857 olarak gider. Ayrıntı: [Türkçe harfler](#türkçe-harfler).
+Türkçe harfler (ç ğ ı İ ö ş ü ve büyükleri) `FS .` ve `ESC t` sonrasında IBM 857 olarak gider. `ş Ş ğ Ğ ı İ` içeren satırlar, denemeyle bulunan bir kod sayfası seçilene kadar bitmap'tir. Ayrıntı: [Türkçe harfler](#türkçe-harfler).
 
 ## Kurulum
 
@@ -107,9 +107,10 @@ escpos-kit qr "https://example.com/menu"
 escpos-kit qr "https://example.com/menu" --native
 escpos-kit barcode ORNEK001 --type code128
 escpos-kit print-text examples/receipt.yaml --preview /tmp/receipt.png
+escpos-kit codepage-test
 ```
 
-`--config`, `--connection`, `--host`, `--port`, `--printer-name`, `--paper`, `--codepage`, `--codepage-number`, `--image-mode` ve `--column-spacing` o çalıştırma için dosyayı ezer. `--no-cut` kâğıdı kesmez.
+`--config`, `--connection`, `--host`, `--port`, `--printer-name`, `--paper`, `--codepage`, `--codepage-number`, `--text-mode`, `--image-mode` ve `--column-spacing` o çalıştırma için dosyayı ezer. `--no-cut` kâğıdı kesmez.
 
 ## Görseller
 
@@ -196,23 +197,46 @@ document.qr("https://example.com/menu")
 
 ## Türkçe harfler
 
-Metin Python'un `cp857` kod çözücüsüyle yazılır. `ESC @` hemen ardından `ESC t n` (`1B 74 n`) kod sayfasını seçer.
+Metin Python'un `cp857` kod çözücüsüyle yazılır. `ESC @` sonrasında `FS .` (`1C 2E`) ve ardından `ESC t n` (`1B 74 n`) gider. `FS .` Çin/Kanji kipini kapatır. Sunlux ve Xprinter türevlerinde bu kip çoğu zaman açıktır; açıkken yazıcı `ESC t` komutunu yok sayar ve CP437'de kalır.
 
-| | |
-| --- | --- |
-| ç ğ ı İ ö ş ü | `87 A7 8D 98 94 9F 81` |
-| Ç Ğ Ö Ş Ü | `80 A6 99 9E 9A` |
+| | CP857 | CP437 bu baytı şöyle çizer |
+| --- | --- | --- |
+| ç ğ ı İ ö ş ü | `87 A7 8D 98 94 9F 81` | ç º ì ÿ ö ƒ ü |
+| Ç Ğ Ö Ş Ü | `80 A6 99 9E 9A` | Ç ª Ö ₧ Ü |
 
-`Çiğ`, `80 69 A7` baytlarıdır: Ç, i, ğ. ASCII `Cig` değildir. Denenen Sunlux'ta Ç'nin çengeli kâğıttadır. `A7` glifi üzerinde breve olmayan bir g'dir; `Şekerli` içindeki `Ş` (`9E`) ise çengelsiz bir S'dir. Yanlış kod sayfası bu baytları g ve S olarak çizmez (CP437'de `ğ` º, `Ş` ₧ olur). Eksik işaretler bu yazıcının PC857 yazı tipidir. O fişte fiyatlar `--- Ödeme ---` çizgisiyle aynı sağ kenarda biter; sütun doldurma şablonun istediğini yapar.
+ç ö ü ve büyükleri CP437 ile CP857'de aynı bayttır; kod sayfası değişmese de doğru görünürler. `ş` (`9F`) `ƒ` gibi, `İ` (`98`) `ÿ` gibi, `ğ` (`A7`) `º` gibi çıkıyorsa yazıcı hâlâ CP437'tedir. `Çiğ`, `80 69 A7` baytlarıdır. ASCII `Cig` değildir.
+
+Üretimdeki yazdırma köprüsü kod sayfası seçmiyordu. Türkçeyi ASCII'ye katlıyordu (`İstanbul` → `Istanbul`, `Çiğ` → `Cig`) ve bu baytları varsayılan yazı tipine gönderiyordu. O fişler bu yüzden okunaklıydı. Bu program harfleri korur; katlamaz.
+
+`text_mode` satırın nasıl gideceğini seçer:
+
+- `auto` (varsayılan). `ş Ş ğ Ğ ı İ` içeren satır, eş aralıklı yazı tipiyle çizilir ve logoyla aynı `ESC *` yoluyla bitmap gider. Diğer satırlar yerli metin kalır. Hiçbir kod sayfası tutmasa da Türkçe basılır.
+- `native`. Her satır kod sayfası baytıdır. `codepage-test` doğru indeksi bulunca bunu kullanın.
+- `raster`. Her metin satırı bitmap'tir.
+
+```yaml
+text_mode: auto
+codepage: cp857
+codepage_number: 13
+```
+
+İndeksi tek fişle bulun. Numara ile `857` / `1254` ASCII'dir, CP437'de de okunur. `857` satırları CP857 baytıdır. `1254` satırları Windows-1254 baytıdır.
+
+```sh
+escpos-kit codepage-test
+```
+
+`şŞğĞıİ` doğru görünen satırın `n` değerini `codepage_number` yapın. Satır `1254` diyorsa `codepage: cp1254` de yazın. Bu harflerin yazıcı yazı tipiyle gitmesini isterseniz `text_mode: native` yapın. `--pages 13,34,79` yalnız o indeksleri basar.
 
 Türk lirası işareti CP857, CP1254 ve ISO-8859-9 içinde yoktur; `₺` yerine `TL` gider. Kod sayfasının tutmadığı başka bir karakter, tek bayt gönderilmeden işi durdurur.
 
-`codepage_number` yazıcının kendi indeksidir ve markadan markaya değişir:
+Bilinen indeksler (fiş bunları basar):
 
-- **Sunlux RP8020 / POS-80:** Türkiye'deki kurulum çizelgeleri PC857 için **79** kullanır. Sunlux programlama kılavuzundaki kısa tablo (sayfa 0–10 ve 16–21) Türkçe sayfa listelemez; 79'u kendi cihazınızda doğrulayın.
-- **Epson TM:** PC857 **13**'tür. Windows-1254 (CP1254) çoğu modelde **48**'dir. CP1254 için `codepage: cp1254` de yazın.
+- **Epson TM:** PC857 **13**. WPC1254 **34**.
+- **Bazı kurulum çizelgeleri:** PC857 olarak **79**. Denenen Sunlux 79'u yok saydı ve CP437'de kaldı.
+- **Başka bir çizelgede WPC1254:** **48**. Fiş, 16, 33, 34, 35, 47, 48 ve 49 için CP1254 baytı gönderir.
 
-İndeksi yazıcıdan okumak için: kapatın, FEED'e basılı tutun, açın, kendi test baskısı başlayınca FEED'i bırakın. PC857 veya Turkish satırının yanındaki numarayı kullanın.
+İndeksi yazıcıdan okumak için: kapatın, FEED'e basılı tutun, açın, kendi test baskısı başlayınca FEED'i bırakın. PC857, WPC1254 veya Turkish satırının yanındaki numarayı kullanın.
 
 ## Sunlux yazıcıda deneme
 

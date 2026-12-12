@@ -37,12 +37,17 @@ paper: 80mm
 # width_dots: 576
 
 # Bytes are IBM CP857. codepage_number is the ESC t argument.
-# Sunlux RP8020 field charts use 79. Epson TM printers use 13.
-# If Turkish letters are wrong, print a self-test and use the page number
-# it lists for PC857 or WPC1254. Set codepage to cp1254 when the page is
-# Windows-1254 (Epson often uses 48).
+# Run `escpos-kit codepage-test` and use the index whose şŞğĞıİ look right.
+# Epson PC857 is often 13. Epson WPC1254 is often 34 (then set codepage: cp1254).
+# Charts that say 79 were ignored on the tested Sunlux: it stayed on CP437.
 codepage: cp857
 codepage_number: 79
+
+# auto: lines containing ş Ş ğ Ğ ı İ are drawn as bitmaps (ESC *), so those
+# letters print even when no code page is selected. Other lines stay text.
+# native: every line is text. Use this after codepage-test finds a good index.
+# raster: every text line is a bitmap.
+text_mode: auto
 
 # floyd is for photos. threshold is for line art, QR codes, and barcodes.
 dither: floyd
