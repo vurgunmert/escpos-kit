@@ -1,0 +1,22 @@
+# Logo, a line of Turkish text, a QR code, and a Code 128 barcode.
+# logo.png sits next to this file. QR and barcode are sent as raster images,
+# so they do not depend on the printer's native QR command.
+lines:
+  - image: logo.png
+    align: center
+    width: 576
+    dither: threshold
+  - text: "Menü ve fiş"
+    align: center
+    bold: true
+  - text: "Çay bardağını okutun"
+    align: center
+  - qr: "https://example.com/menu"
+    align: center
+    width: 260
+  - text: "example.com/menu"
+    align: center
+    font: b
+  - barcode: "ORNEK001"
+    type: code128
+    align: center

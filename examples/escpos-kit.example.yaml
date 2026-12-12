@@ -1,0 +1,68 @@
+# Copy this file to escpos-kit.yaml (next to where you run the command,
+# or to ~/.config/escpos-kit/config.yaml). escpos-kit.yaml is gitignored.
+
+# sunlux-80: 80mm, 576 dots, 42 Font A columns, PC857 via ESC t 79.
+# sunlux-58: 58mm, 384 dots, 32 columns, same code page.
+# epson-80: 80mm, 48 Font A columns, PC857 via ESC t 13.
+profile: sunlux-80
+
+# usb: macOS CUPS USB backend (Sunlux shows up as usb://Printer/POS-80).
+# cups: a CUPS queue, macOS or Linux, via `lp -o raw`.
+# windows: a Windows RAW spooler queue (needs pywin32).
+# network: raw TCP, usually port 9100.
+# file: write the ESC/POS bytes to `output` instead of printing.
+connection: usb
+
+usb_host: Printer
+usb_path: /POS-80
+
+# Queue name for connection: cups or connection: windows.
+# windows uses the default printer when this is null.
+printer_name: null
+
+# Used only for connection: network. 192.0.2.10 is a documentation address
+# (RFC 5737); replace it with the printer's address.
+host: 192.0.2.10
+port: 9100
+timeout: 20
+
+# Used only for connection: file.
+output: receipt.bin
+
+paper: 80mm
+# Hardware Font A on 576 dots is 48 columns (12 dots each). 42 matches the
+# width used with this Sunlux and leaves a small right margin. Set 48 to
+# use the full line. Font B is 4/3 of this number (56 when this is 42).
+# columns: 42
+# width_dots: 576
+
+# Bytes are IBM CP857. codepage_number is the ESC t argument.
+# Run `escpos-kit codepage-test` and use the index whose şŞğĞıİ look right.
+# Epson PC857 is often 13. Epson WPC1254 is often 34 (then set codepage: cp1254).
+# Charts that say 79 were ignored on the tested Sunlux: it stayed on CP437.
+codepage: cp857
+codepage_number: 79
+
+# auto: lines containing ş Ş ğ Ğ ı İ are drawn as bitmaps (ESC *), so those
+# letters print even when no code page is selected. Other lines stay text.
+# native: every line is text. Use this after codepage-test finds a good index.
+# raster: every text line is a bitmap.
+text_mode: auto
+
+# floyd is for photos. threshold is for line art, QR codes, and barcodes.
+dither: floyd
+threshold: 128
+
+# How pictures, QR codes, and barcodes are sent.
+# column: ESC * 24-dot bands. This is the Sunlux default. GS v 0 was
+#         ignored on the tested POS-80 and the bitmap printed as text.
+# raster: GS v 0, in bands of at most 255 rows.
+# graphics: GS ( L. Not in the Sunlux manual; useful on Epson.
+image_mode: column
+# Dots to feed between ESC * bands. 24 abuts them on this Sunlux.
+# Overlapping slices: raise it (try 30, then 43). White gaps: lower it (try 16).
+column_spacing: 24
+
+# Blank lines, then a cut, after every job. The partial cut is GS V 66 3.
+feed: 4
+cut: partial
