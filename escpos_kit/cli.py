@@ -65,6 +65,13 @@ def _main(argv):
     designer.add_argument("--no-open", action="store_true", help="Do not open a browser")
     designer.add_argument("--config", type=Path)
 
+    pages = commands.add_parser(
+        "codepage-test",
+        help="Print şŞğĞıİ under several ESC t indexes on one slip",
+    )
+    pages.add_argument("--pages", help="Comma-separated ESC t indexes. Default: a Turkish candidate list")
+    _common(pages)
+
     preview = commands.add_parser("preview", help="Render a template to a PNG, with no printer")
     preview.add_argument("template", type=Path)
     preview.add_argument("-o", "--output", type=Path, required=True)
@@ -77,6 +84,17 @@ def _main(argv):
         from escpos_kit.designer.server import serve
 
         serve(port=args.listen, config=_config(args, warn=False), open_browser=not args.no_open)
+        return 0
+    if args.command == "codepage-test":
+        from escpos_kit.encode import codepage_test_bytes
+
+        config = _config(args, warn=True)
+        if args.preview:
+            raise ValueError("codepage-test sends bytes to the printer. Use --connection file to keep them.")
+        payload = codepage_test_bytes(_page_list(args.pages), cut=not args.no_cut)
+        Printer(config).send(payload)
+        print(f"Sent {len(payload)} bytes via {config.connection}.")
+        print("Read the slip. Set codepage_number to the n whose şŞğĞıİ look right, and text_mode: native.")
         return 0
     if args.command == "preview":
         config = _config(args, warn=False)
@@ -114,7 +132,8 @@ def _common(parser):
     parser.add_argument("--printer-name")
     parser.add_argument("--paper", choices=("80mm", "58mm"))
     parser.add_argument("--codepage", help="Python codec, such as cp857")
-    parser.add_argument("--codepage-number", type=int, help="ESC t n value. Sunlux PC857 is often 79; Epson is 13")
+    parser.add_argument("--codepage-number", type=int, help="ESC t n value. Sunlux charts often say 79; Epson PC857 is 13")
+    parser.add_argument("--text-mode", choices=("auto", "native", "raster"), help="auto rasters şŞğĞıİ; native uses ESC t")
     parser.add_argument("--output", help="File path for connection: file")
     parser.add_argument("--preview", type=Path, help="Write a PNG instead of printing")
     parser.add_argument("--scale", type=int, default=2, help="Preview pixels per dot (default 2)")
@@ -145,6 +164,8 @@ def _config(args, warn):
         overrides["codepage_number"] = args.codepage_number
     if getattr(args, "image_mode", None):
         overrides["image_mode"] = args.image_mode
+    if getattr(args, "text_mode", None):
+        overrides["text_mode"] = args.text_mode
     if getattr(args, "column_spacing", None) is not None:
         overrides["column_spacing"] = args.column_spacing
     if not overrides:
@@ -170,6 +191,7 @@ def _public(config):
         "dither": config.dither,
         "threshold": config.threshold,
         "image_mode": config.image_mode,
+        "text_mode": config.text_mode,
         "column_spacing": config.column_spacing,
         "feed": config.feed,
         "cut": config.cut,
@@ -207,6 +229,22 @@ def _document(args):
     if args.no_cut:
         document.cut = "none"
     return document
+
+
+def _page_list(value):
+    if not value:
+        return None
+    pages = []
+    for piece in value.replace(" ", ",").split(","):
+        piece = piece.strip()
+        if not piece:
+            continue
+        if not piece.isdigit():
+            raise ValueError("ESC t indexes must be integers from 0 to 255.")
+        pages.append(int(piece))
+    if not pages:
+        raise ValueError("codepage-test needs at least one ESC t index.")
+    return pages
 
 
 def _width(value):

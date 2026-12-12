@@ -18,7 +18,7 @@ The picture above is a preview, not a scan of paper. The gray dashed line is whe
 - Native ESC/POS QR as an option
 - A local visual designer (`escpos-kit designer`) that saves a JSON design the CLI can print
 
-Turkish letters (ç ğ ı İ ö ş ü and the capitals) are sent as IBM code page 857, after the printer is switched with `ESC t`. See [Turkish letters](#turkish-letters).
+Turkish letters (ç ğ ı İ ö ş ü and the capitals) go out as IBM code page 857 after `FS .` and `ESC t`. Lines with `ş Ş ğ Ğ ı İ` are bitmaps unless a tested code page is selected. See [Turkish letters](#turkish-letters).
 
 ## Install
 
@@ -110,9 +110,10 @@ escpos-kit qr "https://example.com/menu"
 escpos-kit qr "https://example.com/menu" --native
 escpos-kit barcode ORNEK001 --type code128
 escpos-kit print-text examples/receipt.yaml --preview /tmp/receipt.png
+escpos-kit codepage-test
 ```
 
-`--config`, `--connection`, `--host`, `--port`, `--printer-name`, `--paper`, `--codepage`, `--codepage-number`, `--image-mode`, and `--column-spacing` override the file for one run. `--no-cut` leaves the paper uncut.
+`--config`, `--connection`, `--host`, `--port`, `--printer-name`, `--paper`, `--codepage`, `--codepage-number`, `--text-mode`, `--image-mode`, and `--column-spacing` override the file for one run. `--no-cut` leaves the paper uncut.
 
 ## Pictures
 
@@ -174,7 +175,7 @@ In YAML, write `cut: "none"`. A bare `no` is a boolean, and the parser rejects i
 
 `escpos-kit designer` starts a page at `http://127.0.0.1:8765/` and opens it in the browser. The page is served from this program. It does not load anything from the internet, and it does not need Node or a build step. `--listen 8765` changes the port. `--no-open` leaves the browser closed.
 
-The paper is 576 dots on 80 mm and 384 on 58 mm. Add text, rows of columns, a repeating item row, pictures, a QR code, a barcode, separators, and blank lines. Those sit in a **flow** band and print as native text commands (pictures, QR, and barcodes still use the picture command). **Free** bands are a dot canvas: drag a text, picture, QR, barcode, box, ellipse, or line, and resize it. A new QR is a square that fits on the paper. The band grows taller as you add or drag, and the bottom edge of the band can be dragged to add blank paper. Dragging stays inside the paper width. The page measures the canvas on screen, so a zoomed browser still moves elements by dots. A box that would hang off the paper is pulled back in, the element is marked, and the preview still draws. A free band is one bitmap sent with `ESC *`, the same path that already prints logos on the Sunlux. A receipt can mix the two: flow lines, then a boxed stamp, then more flow lines.
+The paper is 576 dots on 80 mm and 384 on 58 mm. Add text, rows of columns, a repeating item row, pictures, a QR code, a barcode, separators, and blank lines. Those sit in a **flow** band and print as native text commands (pictures, QR, and barcodes still use the picture command). A flow line that contains ş Ş ğ Ğ ı İ is a bitmap instead, unless `text_mode` is `native`. **Free** bands are a dot canvas: drag a text, picture, QR, barcode, box, ellipse, or line, and resize it. A new QR is a square that fits on the paper. The band grows taller as you add or drag, and the bottom edge of the band can be dragged to add blank paper. Dragging stays inside the paper width. The page measures the canvas on screen, so a zoomed browser still moves elements by dots. A box that would hang off the paper is pulled back in, the element is marked, and the preview still draws. A free band is one bitmap sent with `ESC *`, the same path that already prints logos on the Sunlux. A receipt can mix the two: flow lines, then a boxed stamp, then more flow lines.
 
 `{{table}}`, `{{total}}`, and `{{items}}` are placeholders. A block with `"type": "repeat", "over": "items"` is printed once per object in that list, so quantity, name, and price stay in columns while the name wraps. `skip_empty: true` drops a note line when the note is blank. The designer shows the print preview from the same renderer the CLI uses.
 
@@ -217,23 +218,46 @@ document.qr("https://example.com/menu")
 
 ## Turkish letters
 
-Text is encoded with Python's `cp857` codec and the printer is switched with `ESC t n` (`1B 74 n`) immediately after `ESC @`.
+Text is encoded with Python's `cp857` codec. After `ESC @`, the job sends `FS .` (`1C 2E`) and then `ESC t n` (`1B 74 n`). `FS .` cancels Chinese/Kanji mode. On Sunlux and Xprinter clones that mode is often on, and while it is on the printer ignores `ESC t` and stays on CP437.
 
-| | |
-| --- | --- |
-| ç ğ ı İ ö ş ü | `87 A7 8D 98 94 9F 81` |
-| Ç Ğ Ö Ş Ü | `80 A6 99 9E 9A` |
+| | CP857 | How CP437 draws that byte |
+| --- | --- | --- |
+| ç ğ ı İ ö ş ü | `87 A7 8D 98 94 9F 81` | ç º ì ÿ ö ƒ ü |
+| Ç Ğ Ö Ş Ü | `80 A6 99 9E 9A` | Ç ª Ö ₧ Ü |
 
-`Çiğ` is `80 69 A7`, which is Ç, i, ğ. It is not the ASCII word `Cig`. On the tested Sunlux the cedilla on Ç is present. The glyph for `A7` is a g with no breve, and `Ş` (`9E`) in `Şekerli` is an S with no cedilla. A wrong code page would not draw those bytes as a g and an S (`ğ` is º and `Ş` is ₧ in CP437). The missing marks are this printer's PC857 font. Prices on that receipt end on the same edge as the `--- Ödeme ---` rule, so the column padding is doing what the template asks.
+ç ö ü and their capitals use the same bytes in CP437 and CP857, so those letters look right even when the page did not change. `ş` (`9F`) drawn as `ƒ`, `İ` (`98`) drawn as `ÿ`, and `ğ` (`A7`) drawn as `º` means the printer is still on CP437. `Çiğ` is `80 69 A7`. It is not the ASCII word `Cig`.
+
+The production print bridge did not select a code page. It folded Turkish to ASCII (`İstanbul` became `Istanbul`, `Çiğ` became `Cig`) and sent those bytes to the default face. That is why those receipts looked readable. This program keeps the letters. It does not fold them.
+
+`text_mode` decides what happens to a line:
+
+- `auto` (the default). A line that contains `ş Ş ğ Ğ ı İ` is drawn with a monospace font and sent as a bitmap on the same `ESC *` path as logos. Other lines stay native text. Turkish prints even when no code page works.
+- `native`. Every line is code-page bytes. Use this after `codepage-test` finds an index that draws `şŞğĞıİ` correctly.
+- `raster`. Every text line is a bitmap.
+
+```yaml
+text_mode: auto
+codepage: cp857
+codepage_number: 13
+```
+
+Find the index with one slip. The number and `857` or `1254` are ASCII, so they stay readable. `857` lines are CP857 bytes. `1254` lines are Windows-1254 bytes.
+
+```sh
+escpos-kit codepage-test
+```
+
+Set `codepage_number` to the `n` whose sample looks right. If that line says `1254`, also set `codepage: cp1254`. Then set `text_mode: native` if you want those letters as printer text instead of bitmaps. `--pages 13,34,79` prints only those indexes.
 
 The Turkish lira sign is not in CP857, CP1254, or ISO-8859-9, so `₺` is sent as `TL`. Any other character the code page cannot hold aborts the job before a single byte is sent.
 
-`codepage_number` is the printer's index, and it is not the same on every brand:
+Known indexes, which the slip covers:
 
-- **Sunlux RP8020 / POS-80:** Turkish installer charts select PC857 with **79**. The short table in Sunlux's programming manual (pages 0–10 and 16–21) does not list a Turkish page, so confirm 79 on your unit.
-- **Epson TM:** PC857 is **13**. Windows-1254 (CP1254) is often **48**. For CP1254 set `codepage: cp1254` as well.
+- **Epson TM:** PC857 is **13**. WPC1254 is **34**.
+- **Some installer charts:** PC857 as **79**. The tested Sunlux ignored 79 and stayed on CP437.
+- **Another chart's WPC1254:** **48**. The slip sends CP1254 bytes for 16, 33, 34, 35, 47, 48, and 49.
 
-To read the index from the printer: switch it off, hold FEED, switch it on, and release FEED when the self-test starts. Use the number printed next to PC857 or Turkish.
+To read the index from the printer: switch it off, hold FEED, switch it on, and release FEED when the self-test starts. Use the number printed next to PC857, WPC1254, or Turkish.
 
 ## On a Sunlux printer
 

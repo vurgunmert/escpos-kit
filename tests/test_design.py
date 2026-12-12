@@ -75,8 +75,8 @@ class DesignTest(unittest.TestCase):
         self.assertIn("Çiğ", rows[0])
 
     def test_sample_prints_native_text_and_a_picture(self):
-        document = compile_design(load_design(DESIGN), Config(), load_data(ORDER), DESIGN.parent)
-        payload = encode_document(document, Config())
+        document = compile_design(load_design(DESIGN), Config(text_mode="native"), load_data(ORDER), DESIGN.parent)
+        payload = encode_document(document, Config(text_mode="native"))
         self.assertIn("Nakit".encode("cp857"), payload)
         self.assertIn("Çiğ".encode("cp857"), payload)
         self.assertEqual("Çiğ".encode("cp857")[:3], bytes((0x80, 0x69, 0xA7)))
@@ -111,7 +111,7 @@ class DesignTest(unittest.TestCase):
             ],
         }
         document = compile_design(design, data={"name": "şekerli", "qty": "2", "price": "15 TL"})
-        payload = encode_document(document, Config())
+        payload = encode_document(document, Config(text_mode="native"))
         self.assertNotIn(b"\x1b*\x21", payload)
         self.assertIn("Çay şekerli".encode("cp857"), payload)
         self.assertIn("2".encode("cp857"), payload)
@@ -269,6 +269,8 @@ class DesignCommandTest(unittest.TestCase):
                     "--output",
                     str(output),
                     "--no-cut",
+                    "--text-mode",
+                    "native",
                 ]
             )
             self.assertEqual(code, 0)

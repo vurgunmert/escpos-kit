@@ -6,7 +6,7 @@ from PIL import Image
 from dataclasses import replace
 
 from escpos_kit.config import Config
-from escpos_kit.encode import PARTIAL_CUT, encode_document
+from escpos_kit.encode import PARTIAL_CUT, codepage_test_bytes, encode_document, text_uses_raster
 from escpos_kit.layout import pair_rows
 from escpos_kit.template import Document, load_template, parse_template
 
@@ -17,12 +17,15 @@ class EncodeTest(unittest.TestCase):
     def test_turkish_style_cut_and_no_injection(self):
         document = Document(cut="partial", trailing_feed=1)
         document.text("Çğ", align="center", bold=True, size="large")
-        payload = encode_document(document, Config())
+        payload = encode_document(document, Config(text_mode="native"))
+        select = "1c2e 1b744f"
         expected = bytes.fromhex(
             "1b40"
-            "1b744f"
+            + select
+            # Again before the text, in case a picture reset the page.
+            + select
             # ESC J 24, then ESC 3 54: room for a double-height glyph.
-            "1b4a18 1b3336"
+            + "1b4a18 1b3336"
             "1b4d00 1b6101 1d2111 1b4501 1b2d00 1d4200"
             "80a7 0a"
             "1b32"
@@ -48,8 +51,8 @@ class EncodeTest(unittest.TestCase):
                 ],
             }
         )
-        payload = encode_document(document, Config())
-        self.assertIn(b"\x1bt\x30", payload)
+        payload = encode_document(document, Config(text_mode="native"))
+        self.assertIn(b"\x1c.\x1bt\x30", payload)
         self.assertIn("Çay".encode("cp1254"), payload)
         self.assertIn(b"\x1b-\x01", payload)
         self.assertIn(b"\x1bM\x01", payload)
@@ -61,7 +64,7 @@ class EncodeTest(unittest.TestCase):
     def test_invert_and_tall_font_b_pitch(self):
         payload = encode_document(
             Document(cut="none", trailing_feed=0).text("şŞ", font="b", size="tall", invert=True, underline=True),
-            Config(),
+            Config(text_mode="native"),
         )
         self.assertIn(bytes((0x1B, 0x4A, 17, 0x1B, 0x33, 17 * 2 + 6)), payload)
         self.assertIn(b"\x1dB\x01", payload)
@@ -71,7 +74,7 @@ class EncodeTest(unittest.TestCase):
 
     def test_full_showcase_uses_every_feature(self):
         document = load_template(ROOT / "examples" / "full-showcase.yaml")
-        payload = encode_document(document, Config())
+        payload = encode_document(document, Config(text_mode="native"))
         rows = pair_rows("1  Çiğ köfte dürüm, acılı, bol yeşillik ve nar ekşili", "120,00", 42)
         self.assertGreater(len(rows), 1)
         self.assertEqual(len(rows[-1]), 42)
@@ -88,7 +91,7 @@ class EncodeTest(unittest.TestCase):
         self.assertTrue(payload.endswith(PARTIAL_CUT))
 
     def test_dotless_i_is_not_folded_to_ascii(self):
-        payload = encode_document(Document(cut="none", trailing_feed=0).text("ıİ"), Config())
+        payload = encode_document(Document(cut="none", trailing_feed=0).text("ıİ"), Config(text_mode="native"))
         self.assertIn(bytes([0x8D, 0x98]), payload)
         self.assertNotIn(b"iI", payload)
 
@@ -104,7 +107,7 @@ class EncodeTest(unittest.TestCase):
         self.assertIn(b"A" * 32 + b"\n" + b"A" * 8 + b"\n", payload)
 
     def test_example_receipt_and_full_width_raster(self):
-        payload = encode_document(load_template(ROOT / "examples" / "receipt.yaml"), Config())
+        payload = encode_document(load_template(ROOT / "examples" / "receipt.yaml"), Config(text_mode="native"))
         cig = "Çiğ köfte".encode("cp857")
         self.assertIn(cig, payload)
         self.assertEqual(cig[:3], bytes([0x80, 0x69, 0xA7]))
@@ -126,6 +129,39 @@ class EncodeTest(unittest.TestCase):
         raster_payload = encode_document(image_doc, replace(Config(), image_mode="raster"))
         header = bytes([0x1D, 0x76, 0x30, 0x00, 72, 0, 2, 0])
         self.assertIn(header + (b"\xff" * 72), raster_payload)
+
+    def test_auto_rasters_letters_cp437_draws_wrong(self):
+        self.assertTrue(text_uses_raster("Sipariş", "auto"))
+        self.assertTrue(text_uses_raster("İstanbul", "auto"))
+        self.assertTrue(text_uses_raster("Çiğ", "auto"))
+        self.assertFalse(text_uses_raster("Çay ödeme", "auto"))
+        self.assertFalse(text_uses_raster("Çiğ", "native"))
+        self.assertTrue(text_uses_raster("Çay", "raster"))
+        document = Document(cut="none", trailing_feed=0)
+        document.text("Çay")
+        document.text("Çiğ köfte")
+        payload = encode_document(document, Config())
+        self.assertTrue(payload.startswith(b"\x1b@\x1c.\x1bt\x4f"))
+        self.assertIn("Çay".encode("cp857"), payload)
+        self.assertIn(b"\x1b*\x21", payload)
+        self.assertNotIn(bytes((0x80, 0x69, 0xA7)), payload)
+        native = encode_document(document, Config(text_mode="native"))
+        self.assertIn(bytes((0x80, 0x69, 0xA7)), native)
+        self.assertNotIn(b"\x1b*\x21", native)
+
+    def test_codepage_slip_sends_fs_dot_before_each_index(self):
+        payload = codepage_test_bytes(cut=False, feed=0)
+        self.assertTrue(payload.startswith(b"\x1b@\x1c."))
+        self.assertIn(b"CODE PAGE TEST", payload)
+        self.assertNotIn(PARTIAL_CUT, payload)
+        for number, codec in ((0, "cp857"), (13, "cp857"), (34, "cp1254"), (79, "cp857")):
+            tag = b"1254" if codec == "cp1254" else b"857"
+            sample = "şŞğĞıİ".encode(codec)
+            marker = f"{number:3d} ".encode("ascii") + tag + b" "
+            self.assertIn(b"\x1c." + bytes((0x1B, 0x74, number)) + marker + sample + b"\n", payload)
+        custom = codepage_test_bytes([13, 99], cut=True, feed=1)
+        self.assertIn(b"\x1c.\x1bt\x63" + b" 99 857 " + "şŞğĞıİ".encode("cp857"), custom)
+        self.assertTrue(custom.endswith(PARTIAL_CUT))
 
     def test_rejects_empty_document(self):
         with self.assertRaises(ValueError):
